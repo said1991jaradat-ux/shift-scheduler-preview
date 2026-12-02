@@ -117,3 +117,16 @@ begin
         alter publication supabase_realtime add table public.user_notifications;
     end if;
 end $$;
+
+-- Ensure audit-log events are also broadcast to subscribed managers.
+do $$
+begin
+    if not exists (
+        select 1 from pg_publication_tables
+        where pubname = 'supabase_realtime'
+          and schemaname = 'public'
+          and tablename = 'audit_logs'
+    ) then
+        alter publication supabase_realtime add table public.audit_logs;
+    end if;
+end $$;
