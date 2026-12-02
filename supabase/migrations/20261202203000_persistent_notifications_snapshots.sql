@@ -44,14 +44,14 @@ begin
     if not found then raise exception 'Authenticated profile not found'; end if;
 
     if v_actor.role = 'Agent' then
-        if p_target_role not in ('Supervisor', 'Team Leader') or p_recipient_employee_id is not null then
+        if p_target_role <> 'MANAGERS' or p_recipient_employee_id is not null then
             raise exception 'Agents may only notify managers';
         end if;
     elsif v_actor.role not in ('Supervisor', 'Team Leader') then
         raise exception 'Role is not allowed to create notifications';
     end if;
 
-    if p_target_role not in ('ALL', 'Agent', 'Supervisor', 'Team Leader') then
+    if p_target_role not in ('ALL', 'Agent', 'Supervisor', 'Team Leader', 'MANAGERS') then
         raise exception 'Invalid notification target';
     end if;
 
@@ -60,7 +60,9 @@ begin
     select p.id, p.employee_id, left(coalesce(p_title, ''), 200),
            left(coalesce(p_message, ''), 2000), auth.uid()
     from public.profiles p
-    where (p_target_role = 'ALL' or p.role = p_target_role)
+    where (p_target_role = 'ALL'
+           or (p_target_role = 'MANAGERS' and p.role in ('Supervisor', 'Team Leader'))
+           or p.role = p_target_role)
       and (p_recipient_employee_id is null or p.employee_id = p_recipient_employee_id);
 
     get diagnostics v_count = row_count;
