@@ -1216,6 +1216,7 @@
         let auditLogs = [];
         let notifications = [];
         let scheduleSnapshots = [];
+        let breakHistory = [];
         let wfmConfig = {
             callVolume: 420,
             ahtSec: 240,
@@ -2722,6 +2723,14 @@
                     </table>
                 </div>`;
             } else if (activeHubTab === 'wfm') {
+                const now = new Date();
+                const liveDay = now.getDay();
+                const liveHour = now.getHours();
+                const scheduledNow = employees.filter(emp => emp.hourly?.[liveDay]?.[liveHour]);
+                const onBreakNow = scheduledNow.filter(emp => emp.onBreak);
+                const availableNow = scheduledNow.length - onBreakNow.length;
+                const requiredNow = Number(hourlyRequiredTargets[liveDay]?.[liveHour]) || 0;
+                const coverageGap = Math.max(0, requiredNow - availableNow);
                 const calls = Number(wfmConfig.callVolume) || 420;
                 const aht = Number(wfmConfig.ahtSec) || 240;
                 const occ = Math.max(50, Math.min(98, Number(wfmConfig.occupancyPct) || 85)) / 100;
@@ -2730,6 +2739,20 @@
                 const recommendedAgents = Math.ceil(rawAgents / (1 - shrink));
 
                 box.innerHTML = `
+                    <div class="rounded-2xl border border-sky-500/30 bg-slate-950 p-4 space-y-3">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="font-black text-white">المراقبة التشغيلية المباشرة</div>
+                            <span class="text-[10px] text-emerald-300 font-bold">حسب ساعة الجهاز الحالية</span>
+                        </div>
+                        <div class="grid grid-cols-2 md:grid-cols-4 gap-2">
+                            <div class="rounded-xl bg-slate-900 p-3"><div class="text-slate-400">المجدولون الآن</div><div class="text-2xl font-black text-white">${scheduledNow.length}</div></div>
+                            <div class="rounded-xl bg-slate-900 p-3"><div class="text-slate-400">متاحون حسب الجدول</div><div class="text-2xl font-black text-emerald-300">${availableNow}</div></div>
+                            <div class="rounded-xl bg-slate-900 p-3"><div class="text-slate-400">في استراحة</div><div class="text-2xl font-black text-amber-300">${onBreakNow.length}</div></div>
+                            <div class="rounded-xl bg-slate-900 p-3"><div class="text-slate-400">نقص التغطية</div><div class="text-2xl font-black ${coverageGap ? 'text-rose-300' : 'text-emerald-300'}">${coverageGap}</div></div>
+                        </div>
+                        <div class="text-[11px] text-slate-400">المطلوب: ${requiredNow} موظف • المتاحون: ${availableNow} • اليوم ${weekDays.find(d => d.dayIndex === liveDay)?.ar || ''} — الساعة ${String(liveHour).padStart(2,'0')}:00</div>
+                        ${onBreakNow.length ? `<div class="flex flex-wrap gap-1.5">${onBreakNow.map(emp => `<span class="rounded-lg bg-amber-500/10 border border-amber-500/20 px-2 py-1 text-amber-200">${escapeHtml(emp.name)}</span>`).join('')}</div>` : '<div class="text-[11px] text-emerald-300">لا يوجد موظفون مجدولون في استراحة حاليًا.</div>'}
+                    </div>
                     <div class="grid md:grid-cols-2 gap-4">
                         <div class="rounded-2xl bg-slate-950 border border-slate-800 p-4 space-y-3">
                             <div class="font-black text-white">حاسبة توقع الاحتياج حسب حجم الاتصالات</div>
@@ -2785,6 +2808,25 @@
                                 </tr>`).join('') || '<tr><td colspan="5" class="p-4 text-center text-slate-500">لا توجد سجلات بعد.</td></tr>'}
                             </tbody>
                         </table>
+                    </div>
+                    <div class="rounded-2xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+                        <div class="flex items-center justify-between gap-2">
+                            <div class="font-black text-white">سجل الاستراحات — آخر ${breakHistory.length} حركة</div>
+                            <span class="text-[10px] text-slate-400">آخر 100 سجل</span>
+                        </div>
+                        <div class="overflow-x-auto max-h-64">
+                            <table class="w-full text-right border-collapse">
+                                <thead class="text-slate-400 border-b border-slate-800"><tr><th class="p-2">الموظف</th><th class="p-2">البداية</th><th class="p-2">النهاية</th><th class="p-2">المدة</th><th class="p-2">من أنهى</th></tr></thead>
+                                <tbody class="divide-y divide-slate-800/70">
+                                    ${breakHistory.map(row => {
+                                        const start = new Date(row.startedAt);
+                                        const end = row.endedAt ? new Date(row.endedAt) : null;
+                                        const mins = end ? Math.max(0, Math.round((end - start) / 60000)) : null;
+                                        return `<tr><td class="p-2 font-bold text-white">${escapeHtml(row.employeeName)}</td><td class="p-2 font-mono text-slate-300">${escapeHtml(start.toLocaleString('ar-EG'))}</td><td class="p-2 font-mono text-slate-300">${end ? escapeHtml(end.toLocaleString('ar-EG')) : '<span class="text-amber-300">نشطة</span>'}</td><td class="p-2">${mins === null ? '—' : mins + ' دقيقة'}</td><td class="p-2 text-sky-300">${escapeHtml(row.endedByRole || (end ? 'غير محدد' : '—'))}</td></tr>`;
+                                    }).join('') || '<tr><td colspan="5" class="p-3 text-center text-slate-500">لا توجد استراحات مسجلة بعد.</td></tr>'}
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>`;
             } else if (activeHubTab === 'snapshots') {
@@ -3525,6 +3567,7 @@
                     if (Array.isArray(payload.schedule.notifications)) notifications = payload.schedule.notifications;
                 }
                 if (Array.isArray(payload.auditLogs)) auditLogs = payload.auditLogs;
+                if (Array.isArray(payload.breakHistory)) breakHistory = payload.breakHistory;
                 leaveRequests = Array.isArray(payload.leaveRequests) ? payload.leaveRequests : [];
                 accounts = Array.isArray(payload.profiles) ? payload.profiles.map(p => ({id:p.id,username:p.email,employeeName:p.full_name || p.email,role:p.role,employeeId:p.employee_id,mustChangePassword:!!p.must_change_password})) : [];
                 syncTargetInputsFromState();
@@ -3780,6 +3823,26 @@
                 schedule = scheduleResult.data;
             }
 
+            let persistentBreakHistory = [];
+            if (profile.role === "Supervisor" || profile.role === "Team Leader") {
+                const historyResult = await supabase.from("employee_break_sessions")
+                    .select("id,employee_id,started_at,ended_at,ended_by,ended_by_role")
+                    .order("started_at", { ascending: false }).limit(100);
+                if (historyResult.error) {
+                    console.warn("Break history could not be loaded:", historyResult.error.message);
+                } else {
+                    const employeeNames = new Map(employees.map(emp => [Number(emp.id), emp.name || "موظف"]));
+                    persistentBreakHistory = (historyResult.data || []).map(row => ({
+                        id: row.id,
+                        employeeName: employeeNames.get(Number(row.employee_id)) || "موظف غير معروف",
+                        startedAt: row.started_at,
+                        endedAt: row.ended_at,
+                        endedBy: row.ended_by,
+                        endedByRole: row.ended_by_role
+                    }));
+                }
+            }
+
             let persistentAuditLogs = null;
             if (profile.role === "Supervisor" || profile.role === "Team Leader") {
                 const auditResult = await supabase.from("audit_logs")
@@ -3820,7 +3883,7 @@
                 profiles = profileResult.data || [];
             }
 
-            window.applySupabaseState({ employees, schedule, leaveRequests, profiles, auditLogs: persistentAuditLogs || undefined });
+            window.applySupabaseState({ employees, schedule, leaveRequests, profiles, auditLogs: persistentAuditLogs || undefined, breakHistory: persistentBreakHistory });
             return employees;
         }
 
