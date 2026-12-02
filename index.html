@@ -3590,7 +3590,7 @@
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_state" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "leave_requests" }, () => queueRealtimeRefresh())
-                .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => queueRealtimeRefresh());
+                .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => queueBreakRealtimeRefresh());
             realtimeChannel = channel;
             channel.subscribe((status, error) => {
                 if (realtimeChannel !== channel || activeProfile?.id !== profile.id) return;
@@ -3610,6 +3610,31 @@
         window.addEventListener("online", () => {
             if (activeProfile && activeUserId) startRealtimeSync(activeProfile);
         });
+
+        let breakRefreshTimer = null;
+        async function refreshBreakSessionsOnly() {
+            if (!activeProfile || !activeUserId) return;
+            const result = await supabase.from("employee_break_sessions")
+                .select("id,employee_id,started_at,ended_at")
+                .is("ended_at", null)
+                .order("started_at", { ascending: false });
+            if (result.error) { console.warn("Break-only refresh failed:", result.error); return; }
+            const active = new Map();
+            (result.data || []).forEach(row => { if (!active.has(Number(row.employee_id))) active.set(Number(row.employee_id), row); });
+            employees.forEach(emp => {
+                const row = active.get(Number(emp.id));
+                emp.onBreak = !!row;
+                emp.breakStartedAt = row?.started_at || null;
+                emp.breakSessionId = row?.id || null;
+            });
+            if (currentSession?.role === "Agent") renderEmployeeBreakPanel();
+            const hubModal = document.getElementById("wfm-hub-modal");
+            if (hubModal && !hubModal.classList.contains("hidden") && isManager()) renderWfmHubContent();
+        }
+        function queueBreakRealtimeRefresh() {
+            if (breakRefreshTimer) clearTimeout(breakRefreshTimer);
+            breakRefreshTimer = setTimeout(() => refreshBreakSessionsOnly().catch(err => console.warn("Break refresh error:", err)), 80);
+        }
 
         function queueRealtimeRefresh() {
             if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
@@ -3776,22 +3801,36 @@
         window.supabaseStartBreak = async (employeeId) => {
             const session = window.getSupabaseSession();
             if (!session || Number(session.employeeId) !== Number(employeeId)) return { ok:false, message:"يمكن للموظف بدء استراحته من حسابه فقط." };
+            const emp = employees.find(e => Number(e.id) === Number(employeeId));
+            if (!emp) return { ok:false, message:"لم يتم العثور على سجل الموظف." };
+            if (emp.onBreak) return { ok:false, message:"أنت بالفعل في استراحة." };
+
+            // Optimistic UI: start the visible timer immediately while the database confirms it.
+            const previous = { onBreak:emp.onBreak, breakStartedAt:emp.breakStartedAt, breakSessionId:emp.breakSessionId };
+            const startedAt = new Date().toISOString();
+            emp.onBreak = true;
+            emp.breakStartedAt = startedAt;
+            emp.breakSessionId = null;
+            renderActiveView();
+
             const { data: active, error: activeError } = await supabase.from("employee_break_sessions")
                 .select("id").eq("employee_id", employeeId).is("ended_at", null).limit(1);
-            if (activeError) return { ok:false, message:"تعذر التحقق من حالة الاستراحة." };
-            if (active?.length) return { ok:false, message:"أنت بالفعل في استراحة." };
-            const startedAt = new Date().toISOString();
+            if (activeError || active?.length) {
+                Object.assign(emp, previous);
+                renderActiveView();
+                return { ok:false, message:activeError ? "تعذر التحقق من حالة الاستراحة." : "أنت بالفعل في استراحة." };
+            }
             const { data: created, error } = await supabase.from("employee_break_sessions")
                 .insert({ employee_id:Number(employeeId) }).select("id,started_at").single();
-            if (error) { console.error("Break start failed:", error); return { ok:false, message:"تعذر حفظ بدء الاستراحة. تحقق من إعدادات قاعدة البيانات." }; }
-            const emp = employees.find(e => Number(e.id) === Number(employeeId));
-            if (emp) {
-                emp.onBreak = true;
-                emp.breakStartedAt = created?.started_at || startedAt;
-                emp.breakSessionId = created?.id || null;
+            if (error) {
+                console.error("Break start failed:", error);
+                Object.assign(emp, previous);
+                renderActiveView();
+                return { ok:false, message:"تعذر حفظ بدء الاستراحة. تحقق من إعدادات قاعدة البيانات." };
             }
-            renderActiveView();
-            queueRealtimeRefresh();
+            emp.breakStartedAt = created?.started_at || startedAt;
+            emp.breakSessionId = created?.id || null;
+            renderEmployeeBreakPanel();
             return { ok:true };
         };
 
