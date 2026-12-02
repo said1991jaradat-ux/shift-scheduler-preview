@@ -2584,7 +2584,10 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-800/70">
-                            ${employees.map(emp => `<tr>
+                            ${employees.slice().sort((a, b) => {
+                                const priority = name => name === 'Adel' ? 0 : name === 'Amjad' ? 1 : 2;
+                                return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
+                            }).map(emp => `<tr>
                                 <td class="p-2 font-mono text-slate-400">${escapeHtml(emp.empCode || '')}</td>
                                 <td class="p-2 font-extrabold text-white">${escapeHtml(emp.name)}</td>
                                 <td class="p-2">${escapeHtml(emp.role)}</td>
