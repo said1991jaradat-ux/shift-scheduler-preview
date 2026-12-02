@@ -65,7 +65,15 @@ if (callerProfile?.role !== "Supervisor") {
 
     const { data: employee, error: employeeError } = await admin
       .from("employees").select("id,employee_data").eq("id", employeeId).maybeSingle();
-    if (employeeError || !employee) return json({ error: "سجل الموظف غير موجود." }, 404);
+    if (employeeError) {
+  console.error("Employee lookup failed:", employeeError);
+  return json({ error: "تعذر قراءة سجل الموظف من قاعدة البيانات." }, 500);
+}
+
+if (!employee) {
+  console.error("Employee not found for ID:", employeeId);
+  return json({ error: "لم يتم العثور على الموظف بالرقم: " + employeeId }, 404);
+}
 
     const employeeRole = String(employee.employee_data?.role || "Agent");
     if (!["Supervisor", "Team Leader", "Agent"].includes(employeeRole)) {
