@@ -3003,7 +3003,22 @@
                     body: { email, employee_id: employeeId, temporary_password: temporaryPassword }
                 });
                 if (error || !data?.ok) {
-                    const message = data?.error || error?.message || 'تعذر إنشاء الحساب.';
+                    let message = data?.error || error?.message || 'تعذر إنشاء الحساب.';
+                    // Supabase FunctionsHttpError keeps the function response in error.context.
+                    // Read its JSON body so the supervisor sees the real server-side reason.
+                    if (error?.context && typeof error.context.json === 'function') {
+                        try {
+                            const response = typeof error.context.clone === 'function'
+                                ? error.context.clone()
+                                : error.context;
+                            const errorBody = await response.json();
+                            message = errorBody?.error || errorBody?.message || message;
+                            if (error.context.status) message += ` (HTTP ${error.context.status})`;
+                        } catch (readError) {
+                            console.warn('Could not read Edge Function error response:', readError);
+                        }
+                    }
+                    console.error('admin-create-user failed:', { message, error, data });
                     showToast(message, 'warning');
                     return;
                 }
