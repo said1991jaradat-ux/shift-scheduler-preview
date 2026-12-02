@@ -3811,13 +3811,13 @@
             emp.onBreak = true;
             emp.breakStartedAt = startedAt;
             emp.breakSessionId = null;
-            renderActiveView();
+            renderEmployeeBreakPanel();
 
             const { data: active, error: activeError } = await supabase.from("employee_break_sessions")
                 .select("id").eq("employee_id", employeeId).is("ended_at", null).limit(1);
             if (activeError || active?.length) {
                 Object.assign(emp, previous);
-                renderActiveView();
+                renderEmployeeBreakPanel();
                 return { ok:false, message:activeError ? "تعذر التحقق من حالة الاستراحة." : "أنت بالفعل في استراحة." };
             }
             const { data: created, error } = await supabase.from("employee_break_sessions")
@@ -3825,7 +3825,7 @@
             if (error) {
                 console.error("Break start failed:", error);
                 Object.assign(emp, previous);
-                renderActiveView();
+                renderEmployeeBreakPanel();
                 return { ok:false, message:"تعذر حفظ بدء الاستراحة. تحقق من إعدادات قاعدة البيانات." };
             }
             emp.breakStartedAt = created?.started_at || startedAt;
