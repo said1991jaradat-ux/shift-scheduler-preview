@@ -2972,12 +2972,37 @@
                         <span class="font-extrabold text-white">${escapeHtml(acc.employeeName)}</span>
                         <span class="text-slate-400 font-mono mr-2" dir="ltr">(${escapeHtml(acc.username)})</span>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
                         <span class="px-2 py-0.5 rounded bg-slate-800 text-sky-300 font-bold">${escapeHtml(acc.role)}</span>
                         <span class="px-2 py-0.5 rounded ${acc.mustChangePassword ? 'bg-amber-950 text-amber-300' : 'bg-emerald-950 text-emerald-300'}">${acc.mustChangePassword ? 'بانتظار تغيير كلمة المرور' : 'الحساب مفعّل'}</span>
+                        <button onclick="resetEmployeePassword(${Number(acc.employeeId)}, '${escapeHtml(acc.employeeName).replace(/'/g, '&#39;')}')" class="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 border border-amber-500/30 font-bold hover:bg-amber-600/30">إعادة تعيين كلمة المرور</button>
                     </div>
                 </div>
             `).join('');
+        }
+
+        async function resetEmployeePassword(employeeId, employeeName) {
+            if (!isSupervisor()) return;
+            const password = document.getElementById('new-acc-password').value;
+            if (password.length < 8) {
+                showToast('أدخل كلمة المرور المؤقتة في الحقل أعلاه (8 أحرف على الأقل).', 'warning');
+                return;
+            }
+            if (!window.confirm(`سيتم تعيين كلمة مرور مؤقتة جديدة للموظف "${employeeName}" وإجباره على تغييرها عند تسجيل الدخول التالي. متابعة؟`)) return;
+            try {
+                const { data, error } = await window.supabaseClient.functions.invoke('admin-create-user', {
+                    body: { action: 'reset_password', employee_id: employeeId, temporary_password: password }
+                });
+                if (error || !data?.ok) throw new Error(data?.error || error?.message || 'تعذر إعادة تعيين كلمة المرور.');
+                document.getElementById('new-acc-password').value = '';
+                const account = accounts.find(a => Number(a.employeeId) === Number(employeeId));
+                if (account) account.mustChangePassword = true;
+                renderAccountsList();
+                showToast(`تم تعيين كلمة مرور مؤقتة لحساب ${employeeName}. يجب تغييرها عند الدخول التالي.`, 'success');
+            } catch (error) {
+                console.error('Password reset failed:', error);
+                showToast(error?.message || 'تعذر إعادة تعيين كلمة المرور.', 'warning');
+            }
         }
 
         async function addOrUpdateAccount() {
@@ -3030,7 +3055,7 @@
                     .order('email', { ascending: true });
                 if (refreshError) throw refreshError;
                 accounts = (profiles || []).map(p => ({
-                    username:p.email, employeeName:p.full_name || p.email, role:p.role,
+                    id:p.id, username:p.email, employeeName:p.full_name || p.email, role:p.role,
                     employeeId:p.employee_id, mustChangePassword:!!p.must_change_password
                 }));
                 document.getElementById('new-acc-password').value = '';
@@ -3405,7 +3430,7 @@
                     if (Array.isArray(payload.schedule.notifications)) notifications = payload.schedule.notifications;
                 }
                 leaveRequests = Array.isArray(payload.leaveRequests) ? payload.leaveRequests : [];
-                accounts = Array.isArray(payload.profiles) ? payload.profiles.map(p => ({username:p.email,employeeName:p.full_name || p.email,role:p.role,employeeId:p.employee_id,mustChangePassword:!!p.must_change_password})) : [];
+                accounts = Array.isArray(payload.profiles) ? payload.profiles.map(p => ({id:p.id,username:p.email,employeeName:p.full_name || p.email,role:p.role,employeeId:p.employee_id,mustChangePassword:!!p.must_change_password})) : [];
                 syncTargetInputsFromState();
                 updateFilterCountLabel();
                 if (currentSession) {
@@ -3463,6 +3488,36 @@
 
         let activeUserId = null;
         let bootstrapInProgress = false;
+        let realtimeChannel = null;
+        let realtimeRefreshTimer = null;
+        let activeProfile = null;
+
+        function startRealtimeSync(profile) {
+            if (realtimeChannel) supabase.removeChannel(realtimeChannel);
+            activeProfile = profile;
+            realtimeChannel = supabase.channel("shift-scheduler-live-" + profile.id)
+                .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
+                .on("postgres_changes", { event: "*", schema: "public", table: "schedule_state" }, () => queueRealtimeRefresh())
+                .on("postgres_changes", { event: "*", schema: "public", table: "leave_requests" }, () => queueRealtimeRefresh())
+                .subscribe((status) => {
+                    if (status === "SUBSCRIBED") {
+                        const label = document.getElementById("sync-text");
+                        if (label) label.textContent = "مزامنة مباشرة مفعّلة";
+                    }
+                });
+        }
+
+        function queueRealtimeRefresh() {
+            if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
+            realtimeRefreshTimer = setTimeout(async () => {
+                if (!activeProfile || !activeUserId) return;
+                try {
+                    await loadUserData(activeProfile);
+                } catch (error) {
+                    console.error("Realtime refresh failed:", error);
+                }
+            }, 350);
+        }
 
         function showLoginError(message) {
             const box = document.getElementById("login-error-box");
@@ -3555,6 +3610,7 @@
                     loggedInAt: new Date().toISOString()
                 });
                 activeUserId = profile.id;
+                startRealtimeSync(profile);
                 document.getElementById("login-error-box")?.classList.add("hidden");
                 document.getElementById("login-password-input").value = "";
                 return true;
@@ -3599,6 +3655,9 @@
         window.supabaseLogout = async () => {
             await supabase.auth.signOut();
             activeUserId = null;
+            activeProfile = null;
+            if (realtimeChannel) { await supabase.removeChannel(realtimeChannel); realtimeChannel = null; }
+            if (realtimeRefreshTimer) { clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer = null; }
             window.clearSupabaseSession();
         };
 
