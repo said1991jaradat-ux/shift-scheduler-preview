@@ -57,6 +57,38 @@ if (callerProfile?.role !== "Supervisor") {
 }
     const body = await req.json();
 
+    if (body.action === "reset_password") {
+      const employeeId = Number(body.employee_id);
+      const password = String(body.temporary_password || "");
+      if (!Number.isInteger(employeeId) || employeeId < 1 || password.length < 8) {
+        return json({ error: "رقم الموظف غير صحيح أو كلمة المرور أقل من 8 أحرف." }, 400);
+      }
+      const { data: targetProfile, error: targetError } = await admin
+        .from("profiles")
+        .select("id,email,full_name,employee_id")
+        .eq("employee_id", employeeId)
+        .maybeSingle();
+      if (targetError) {
+        console.error("Password reset profile lookup failed:", targetError);
+        return json({ error: "تعذر العثور على حساب الموظف." }, 500);
+      }
+      if (!targetProfile) return json({ error: "لا يوجد حساب مرتبط بهذا الموظف." }, 404);
+
+      const { error: passwordError } = await admin.auth.admin.updateUserById(targetProfile.id, { password });
+      if (passwordError) {
+        console.error("Admin password reset failed:", passwordError);
+        return json({ error: "تعذر إعادة تعيين كلمة المرور." }, 500);
+      }
+      const { error: flagError } = await admin.from("profiles")
+        .update({ must_change_password: true })
+        .eq("id", targetProfile.id);
+      if (flagError) {
+        console.error("Password reset flag update failed:", flagError);
+        return json({ error: "تم تغيير كلمة المرور، لكن تعذر فرض تغييرها عند الدخول التالي." }, 500);
+      }
+      return json({ ok: true, email: targetProfile.email, employee_name: targetProfile.full_name || targetProfile.email });
+    }
+
     if (body.bulk === true) {
       const approvedEmails: Record<number, string> = {
         38: "ahmed.amer@mada.ps", 20: "ashraf.daraghmeh@mada.ps",
