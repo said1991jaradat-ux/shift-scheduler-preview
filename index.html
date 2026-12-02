@@ -945,7 +945,9 @@
                         <button id="create-account-button" onclick="addOrUpdateAccount()" class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-3 py-2.5 cursor-pointer">إنشاء حساب الموظف</button>
                     </div>
                 </div>
-                <p class="text-slate-400 leading-6">الصلاحية تُؤخذ تلقائياً من سجل الموظف. سيُطلب من الموظف تغيير كلمة المرور عند أول دخول. لا تُعرض كلمات المرور للمشرف بعد الإنشاء.</p>
+                <button id="create-all-accounts-button" onclick="createAllApprovedAccounts()" class="w-full rounded-xl bg-violet-600 hover:bg-violet-500 text-white font-extrabold px-3 py-2.5 cursor-pointer">إنشاء جميع الحسابات المتبقية بالكلمة المؤقتة نفسها</button>
+                <p class="text-slate-400 leading-6">الصلاحية تُؤخذ تلقائياً من سجل الموظف. سيُطلب من الموظف تغيير كلمة المرور عند أول دخول. لا تُعرض كلمات المرور للمشرف بعد الإنشاء. الحسابات الموجودة مسبقاً سيتم تخطيها.</p>
+                <div id="bulk-account-results" class="hidden max-h-48 overflow-y-auto rounded-xl border border-slate-700 bg-slate-950 p-3 text-xs space-y-2"></div>
             </div>
 
             <div class="flex items-center justify-between text-xs text-slate-400">
@@ -3042,6 +3044,120 @@
             } finally {
                 button.disabled = false;
                 button.textContent = 'إنشاء حساب الموظف';
+            }
+        }
+
+        async function createAllApprovedAccounts() {
+            if (!isSupervisor()) return;
+            const temporaryPassword = document.getElementById('new-acc-password').value;
+            if (temporaryPassword.length < 8) {
+                showToast('أدخل كلمة المرور المؤقتة الموحدة (8 أحرف على الأقل).', 'warning');
+                return;
+            }
+            if (!window.supabaseClient?.functions) {
+                showToast('خدمة إنشاء الحسابات غير متاحة حالياً.', 'warning');
+                return;
+            }
+
+            const linkedIds = new Set(accounts.map(a => Number(a.employeeId)));
+            const pendingCount = Object.keys(APPROVED_EMPLOYEE_EMAILS)
+                .map(Number)
+                .filter(id => !linkedIds.has(id)).length;
+
+            if (!pendingCount) {
+                showToast('جميع الحسابات المعتمدة مرتبطة بالفعل.', 'info');
+                return;
+            }
+            if (!window.confirm(`سيتم إنشاء ما يصل إلى ${pendingCount} حساباً باستخدام كلمة المرور المؤقتة نفسها. سيتم تخطي الحسابات الموجودة، وسيُطلب من الجميع تغيير كلمة المرور عند أول دخول. هل تريد المتابعة؟`)) {
+                return;
+            }
+
+            const button = document.getElementById('create-all-accounts-button');
+            const singleButton = document.getElementById('create-account-button');
+            const resultsBox = document.getElementById('bulk-account-results');
+            button.disabled = true;
+            singleButton.disabled = true;
+            button.textContent = 'جارٍ إنشاء الحسابات... يرجى عدم إغلاق الصفحة';
+            resultsBox.classList.add('hidden');
+            resultsBox.innerHTML = '';
+
+            try {
+                const { data, error } = await window.supabaseClient.functions.invoke('admin-create-user', {
+                    body: { bulk: true, temporary_password: temporaryPassword }
+                });
+
+                if (error || !data?.ok) {
+                    let message = data?.error || error?.message || 'تعذر تنفيذ إنشاء الحسابات.';
+                    if (error?.context && typeof error.context.json === 'function') {
+                        try {
+                            const response = typeof error.context.clone === 'function' ? error.context.clone() : error.context;
+                            const errorBody = await response.json();
+                            message = errorBody?.error || errorBody?.message || message;
+                            if (error.context.status) message += ` (HTTP ${error.context.status})`;
+                        } catch (readError) {
+                            console.warn('Could not read bulk Edge Function error:', readError);
+                        }
+                    }
+                    showToast(message, 'warning');
+                    return;
+                }
+
+                const { data: profiles, error: refreshError } = await window.supabaseClient
+                    .from('profiles')
+                    .select('id,email,full_name,role,employee_id,must_change_password')
+                    .order('email', { ascending: true });
+                if (refreshError) throw refreshError;
+
+                accounts = (profiles || []).map(p => ({
+                    username: p.email,
+                    employeeName: p.full_name || p.email,
+                    role: p.role,
+                    employeeId: p.employee_id,
+                    mustChangePassword: !!p.must_change_password
+                }));
+
+                document.getElementById('new-acc-password').value = '';
+                populateAccountEmployeeOptions();
+                renderAccountsList();
+
+                const createdRows = (data.created || []).map(item =>
+                    `<div class="text-emerald-300">✓ ${escapeHtml(item.employee_name)} — ${escapeHtml(item.email)}</div>`
+                ).join('');
+                const skippedRows = (data.skipped || []).map(item =>
+                    `<div class="text-slate-400">↷ ${escapeHtml(item.email)} — تم التخطي: ${escapeHtml(item.reason)}</div>`
+                ).join('');
+                const failedRows = (data.failed || []).map(item =>
+                    `<div class="text-rose-300">✕ ${escapeHtml(item.email)} — ${escapeHtml(item.reason)}</div>`
+                ).join('');
+
+                resultsBox.innerHTML = `
+                    <div class="font-extrabold text-white mb-2">نتيجة العملية</div>
+                    <div class="flex flex-wrap gap-3 mb-2">
+                        <span class="text-emerald-300">تم الإنشاء: ${data.summary?.created ?? (data.created || []).length}</span>
+                        <span class="text-slate-300">تم التخطي: ${data.summary?.skipped ?? (data.skipped || []).length}</span>
+                        <span class="text-rose-300">تعذر: ${data.summary?.failed ?? (data.failed || []).length}</span>
+                    </div>
+                    ${createdRows}${skippedRows}${failedRows}
+                `;
+                resultsBox.classList.remove('hidden');
+
+                const createdCount = (data.created || []).length;
+                const skippedCount = (data.skipped || []).length;
+                const failedCount = (data.failed || []).length;
+                if (failedCount) {
+                    showToast(`انتهت العملية: ${createdCount} إنشاء، ${skippedCount} تخطي، ${failedCount} تعذر. راجع التقرير.`, 'warning');
+                } else {
+                    showToast(`تم إنشاء ${createdCount} حساب وتخطي ${skippedCount} حساب موجود.`, 'success');
+                }
+                if (createdCount) addAuditEntry('إنشاء حسابات جماعي', 'حسابات الموظفين', `إنشاء ${createdCount} حساب بكلمة مرور مؤقتة موحدة`);
+            } catch (error) {
+                console.error('Bulk account creation error:', error);
+                showToast(error?.message || 'حدث خطأ أثناء إنشاء الحسابات.', 'warning');
+            } finally {
+                button.disabled = false;
+                singleButton.disabled = false;
+                button.textContent = 'إنشاء جميع الحسابات المتبقية بالكلمة المؤقتة نفسها';
+                singleButton.textContent = 'إنشاء حساب الموظف';
             }
         }
 
