@@ -2489,10 +2489,11 @@
                 let weekHours = 0;
                 let cells = weekDays.map(d => {
                     const hrs = (emp.hourly[d.dayIndex] || []).filter(x => x !== null).length;
-                    const isSup = ['Amjad', 'Fadi', 'Hindi'].includes(emp.name) && !(emp.offDays || []).includes(d.dayIndex);
+                    const supervisorHours = (dailySupervisors[d.dayIndex] || []).filter(name => name === emp.name).length;
+                    const isSup = supervisorHours > 0;
                     const isWorking = hrs > 0 || isSup;
                     if (isWorking) workDays++;
-                    weekHours += hrs;
+                    weekHours += hrs > 0 ? hrs : supervisorHours;
 
                     const badgeColor = emp.shift === 'A' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
                         : emp.shift === 'B' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
@@ -2501,7 +2502,7 @@
                     return `<td class="p-1.5 border-l border-slate-800/50">
                         <button onclick="selectDay(${d.dayIndex}); switchViewMode('HOURLY');"
                             class="px-2.5 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${isWorking ? badgeColor : 'bg-rose-950/40 text-rose-300 border-rose-500/30'}">
-                            ${isWorking ? (isSup ? 'مشرف' : `${hrs} س`) : 'Off'}
+                            ${isWorking ? (isSup && hrs === 0 ? 'مشرف' : `${hrs || supervisorHours} س`) : 'Off'}
                         </button>
                     </td>`;
                 }).join('');
@@ -3130,13 +3131,34 @@
         window.getSupabaseScheduleState = () => ({ dailySupervisors, hourlyRequiredTargets, wfmConfig, auditLogs, notifications });
         window.updateSupabaseSyncIndicator = updateSyncIndicator;
 
+        function buildExactHourlyScheduleForEmployee(employee) {
+            const result = {};
+            weekDays.forEach(day => { result[day.dayIndex] = new Array(24).fill(null); });
+            Object.entries(exactWeeklySchedules).forEach(([dayKey, daySpec]) => {
+                const assignment = daySpec.shifts.find(item => item[0] === employee.name);
+                if (!assignment) return;
+                const startSlot = Number(assignment[1]);
+                const duration = Number(assignment[2]);
+                for (let hour = startSlot; hour < Math.min(24, startSlot + duration); hour++) {
+                    result[Number(dayKey)][hour] = employee.shift || null;
+                }
+            });
+            return result;
+        }
+
         window.applySupabaseState = function (payload) {
             _applyingRemoteCloudState = true;
             try {
-                if (Array.isArray(payload.employees)) employees = normalizeEmployeesFromCloud(payload.employees);
+                if (Array.isArray(payload.employees)) {
+                    employees = normalizeEmployeesFromCloud(payload.employees).map(emp => {
+                        const exactDefaults = buildExactHourlyScheduleForEmployee(emp);
+                        const savedHourly = emp.hourly && typeof emp.hourly === 'object' ? emp.hourly : {};
+                        return { ...emp, hourly: { ...exactDefaults, ...savedHourly } };
+                    });
+                }
                 if (payload.schedule) {
-                    dailySupervisors = normalizeDayMapArrays(payload.schedule.daily_supervisors || {}, 24);
-                    hourlyRequiredTargets = normalizeDayMapArrays(payload.schedule.hourly_required_targets || {}, 24);
+                    dailySupervisors = { ...dailySupervisors, ...normalizeDayMapArrays(payload.schedule.daily_supervisors || {}, 24) };
+                    hourlyRequiredTargets = { ...hourlyRequiredTargets, ...normalizeDayMapArrays(payload.schedule.hourly_required_targets || {}, 24) };
                     if (payload.schedule.wfm_config && typeof payload.schedule.wfm_config === 'object') wfmConfig = { ...wfmConfig, ...payload.schedule.wfm_config };
                     if (Array.isArray(payload.schedule.audit_logs)) auditLogs = payload.schedule.audit_logs;
                     if (Array.isArray(payload.schedule.notifications)) notifications = payload.schedule.notifications;
