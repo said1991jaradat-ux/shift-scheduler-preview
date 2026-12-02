@@ -1290,16 +1290,23 @@
         }
 
         function addNotification(title, message, targetRole = 'ALL', recipientEmployeeId = null) {
-            notifications.unshift({
-                id: 'NTF-' + Date.now() + '-' + Math.floor(Math.random() * 999),
-                title,
-                message,
-                targetRole,
-                read: false,
-                createdAt: new Date().toISOString()
-            });
-            if (notifications.length > 80) notifications = notifications.slice(0, 80);
-            try { localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(notifications)); } catch (e) {}
+            const role = currentSession?.role;
+            const isRecipient = targetRole === 'ALL'
+                || (recipientEmployeeId != null && Number(currentSession?.employeeId) === Number(recipientEmployeeId))
+                || (!recipientEmployeeId && targetRole === role)
+                || (targetRole === 'MANAGERS' && ['Supervisor', 'Team Leader'].includes(role));
+            if (isRecipient) {
+                notifications.unshift({
+                    id: 'NTF-' + Date.now() + '-' + Math.floor(Math.random() * 999),
+                    title,
+                    message,
+                    targetRole,
+                    read: false,
+                    createdAt: new Date().toISOString()
+                });
+                if (notifications.length > 80) notifications = notifications.slice(0, 80);
+                try { localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(notifications)); } catch (e) {}
+            }
             if (!_applyingRemoteCloudState && typeof window.persistUserNotification === 'function') {
                 window.persistUserNotification(title, message, targetRole, recipientEmployeeId)
                     .catch(error => console.error('Notification persistence failed:', error));
@@ -1617,7 +1624,7 @@
             if (!saved?.ok) { showToast(saved?.message || 'تعذر حفظ طلب الإجازة.', 'warning'); return; }
             leaveRequests.unshift(newReq);
             saveLeaveRequests();
-            addNotification('طلب إجازة جديد', `قدّم (${empName}) طلب ${leaveType} ليوم ${dateStr} للمشرف (${directSupervisor}).`, 'Supervisor');
+            addNotification('طلب إجازة جديد', `قدّم (${empName}) طلب ${leaveType} ليوم ${dateStr} للمشرف (${directSupervisor}).`, 'MANAGERS');
             addAuditEntry('تقديم طلب إجازة', empName, `${leaveType} — ${dateStr}`);
             closeLeaveRequestModal();
             renderActiveView();
