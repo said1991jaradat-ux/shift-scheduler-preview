@@ -243,7 +243,7 @@
                         <span>النسخ والجدولة</span>
                     </button>
 
-                    <button id="btn-request-leave" onclick="openLeaveRequestModal()" class="agent-only px-3 py-1.5 rounded-xl bg-gradient-to-l from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-amber-600/20 transition cursor-pointer">
+                    <button id="btn-request-leave" onclick="openLeaveRequestModal()" class=" px-3 py-1.5 rounded-xl bg-gradient-to-l from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-amber-600/20 transition cursor-pointer">
                         <i data-lucide="calendar-plus" class="w-4 h-4"></i>
                         <span>تقديم طلب إجازة</span>
                     </button>
@@ -478,7 +478,7 @@
                     <div class="manager-only flex items-center gap-1 bg-slate-950 border border-purple-500/30 px-2 py-1 rounded-xl">
                         <span class="w-2 h-2 rounded-sm bg-purple-400"></span>
                         <span class="text-slate-300 font-bold">C:</span>
-                        <input type="number" id="min-hour-C" value="3" min="0" max="40" onchange="applyDefaultHourlyTargets()"
+                        <input type="number" id="min-hour-C" value="2" min="0" max="40" onchange="applyDefaultHourlyTargets()"
                             class="w-10 bg-slate-900 border border-slate-700 rounded text-center font-bold text-purple-300 py-0.5 focus:outline-none">
                     </div>
 
@@ -841,7 +841,7 @@
                 <div class="grid sm:grid-cols-3 gap-3">
                     <div>
                         <label class="block font-bold text-slate-300 mb-1">المهارة الرئيسية:</label>
-                        <select id="emp-skill-input" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-cyan-200 focus:outline-none">
+                        <select id="emp-skill-input" disabled class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-cyan-200 focus:outline-none">
                             <option value="Technical Support">Technical Support</option>
                             <option value="Customer Service">Customer Service</option>
                             <option value="Sales">Sales</option>
@@ -1995,7 +1995,7 @@
             if (!t) return;
             document.getElementById('min-hour-A').value = t[0] ?? 11;
             document.getElementById('min-hour-B').value = t[8] ?? 11;
-            document.getElementById('min-hour-C').value = t[16] ?? 3;
+            document.getElementById('min-hour-C').value = t[16] ?? 2;
         }
 
         function applyDefaultHourlyTargets() {
@@ -2162,7 +2162,7 @@
 
         function renderEmployeeBreakPanel() {
             const panel = document.getElementById('employee-break-panel');
-            if (!panel || !currentSession || currentSession.role !== 'Agent') {
+            if (!panel || !currentSession) {
                 if (panel) panel.classList.add('hidden');
                 return;
             }
@@ -3006,7 +3006,7 @@
 
             const empCode = document.getElementById('emp-code-input').value.trim();
             const role = document.getElementById('emp-role-input').value;
-            const skill = document.getElementById('emp-skill-input').value;
+            const skill = 'Technical Support';
             const status = document.getElementById('emp-status-input').value;
             const leaveBalance = document.getElementById('emp-leave-bal-input').value.trim() || '14 / 10';
             const shift = document.getElementById('emp-shift-input').value;
@@ -3852,7 +3852,8 @@
 
             const employees = (employeeResult.data || []).map(row => ({
                 ...(row.employee_data || {}),
-                id: row.id
+                id: row.id,
+                skill: "Technical Support"
             }));
 
             const breakResult = await supabase
@@ -4013,6 +4014,16 @@
                     loggedInAt: new Date().toISOString()
                 });
                 activeUserId = profile.id;
+                // اعتماد احتياج المناوبة الليلية: موظفان لكل ساعة من 16:00 حتى 23:00.
+                weekDays.forEach(day => {
+                    if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
+                    for (let hour = 16; hour < 24; hour++) hourlyRequiredTargets[day.dayIndex][hour] = 2;
+                });
+                if (["Supervisor", "Team Leader"].includes(profile.role)) {
+                    const nightInput = document.getElementById("min-hour-C");
+                    if (nightInput) nightInput.value = "2";
+                    saveStateToCloud();
+                }
                 startRealtimeSync(profile);
                 if (["Supervisor", "Team Leader"].includes(profile.role)) addAuditEntry('تسجيل دخول', profile.full_name || ownEmployee.name || profile.email, 'دخول ناجح إلى النظام');
                 document.getElementById("login-error-box")?.classList.add("hidden");
@@ -4058,7 +4069,7 @@
 
         window.supabaseStartBreak = async (employeeId) => {
             const session = window.getSupabaseSession();
-            if (!session || Number(session.employeeId) !== Number(employeeId)) return { ok:false, message:"يمكن للموظف بدء استراحته من حسابه فقط." };
+            if (!session || Number(session.employeeId) !== Number(employeeId)) return { ok:false, message:"يمكن بدء الاستراحة للحساب المرتبط بالموظف فقط." };
             const emp = employees.find(e => Number(e.id) === Number(employeeId));
             if (!emp) return { ok:false, message:"لم يتم العثور على سجل الموظف." };
             if (emp.onBreak) return { ok:false, message:"أنت بالفعل في استراحة." };
