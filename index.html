@@ -2131,7 +2131,7 @@
                     <div>
                         <div class="font-black text-white text-base">حالتي التشغيلية</div>
                         <div class="text-xs mt-1 ${active ? (exceeded ? 'text-rose-300' : 'text-amber-300') : 'text-emerald-300'}">${active ? (exceeded ? 'انتهت مدة الاستراحة — ما زلت في الاستراحة' : 'أنت في استراحة') : 'أنت متاح لاستقبال الاتصالات'}</div>
-                        ${active ? `<div class="font-mono text-2xl font-black mt-2 ${exceeded ? 'text-rose-300' : 'text-amber-300'}">${exceeded ? '+' + String(Math.floor((elapsed-1800)/60)).padStart(2,'0') + ':' + String((elapsed-1800)%60).padStart(2,'0') : mm + ':' + ss}</div><div class="text-[11px] text-slate-400"> ${exceeded ? 'الوقت المتجاوز' : 'الوقت المتبقي من 30 دقيقة'} </div>` : ''}
+                        ${active ? `<div id="employee-break-countdown" data-break-start="${escapeHtml(emp.breakStartedAt || '')}" class="font-mono text-2xl font-black mt-2 ${exceeded ? 'text-rose-300' : 'text-amber-300'}">${exceeded ? '+' + String(Math.floor((elapsed-1800)/60)).padStart(2,'0') + ':' + String((elapsed-1800)%60).padStart(2,'0') : mm + ':' + ss}</div><div id="employee-break-countdown-label" class="text-[11px] text-slate-400"> ${exceeded ? 'الوقت المتجاوز' : 'الوقت المتبقي من 30 دقيقة'} </div>` : ''}
                     </div>
                     <button onclick="${active ? 'endOwnBreak()' : 'startOwnBreak()'}" class="px-5 py-3 rounded-xl font-extrabold text-sm ${active ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-amber-500 hover:bg-amber-400 text-slate-950'}">${active ? 'إنهاء الاستراحة والعودة متاح' : 'بدء استراحة (30 دقيقة)'}</button>
                 </div>
@@ -3935,6 +3935,24 @@
             }
         };
 
+        function updateEmployeeBreakCountdown() {
+            const node = document.getElementById("employee-break-countdown");
+            if (!node) return;
+            const started = new Date(node.dataset.breakStart || "").getTime();
+            if (!Number.isFinite(started) || !started) return;
+            const elapsed = Math.max(0, Math.floor((Date.now() - started) / 1000));
+            const remaining = Math.max(0, 1800 - elapsed);
+            const fmt = n => String(n).padStart(2, "0");
+            const exceeded = elapsed >= 1800;
+            node.textContent = exceeded
+                ? "+" + fmt(Math.floor((elapsed - 1800) / 60)) + ":" + fmt((elapsed - 1800) % 60)
+                : fmt(Math.floor(remaining / 60)) + ":" + fmt(remaining % 60);
+            node.classList.toggle("text-rose-300", exceeded);
+            node.classList.toggle("text-amber-300", !exceeded);
+            const label = document.getElementById("employee-break-countdown-label");
+            if (label) label.textContent = exceeded ? "الوقت المتجاوز" : "الوقت المتبقي من 30 دقيقة";
+        }
+
         function updateManagerBreakTimers() {
             document.querySelectorAll("[id^='manager-break-timer-'][data-break-start]").forEach(node => {
                 const started = new Date(node.dataset.breakStart || "").getTime();
@@ -3954,9 +3972,9 @@
         }
 
         setInterval(() => {
-            if (window.getSupabaseSession?.()?.role === "Agent") window.renderEmployeeBreakPanel?.();
+            updateEmployeeBreakCountdown();
             updateManagerBreakTimers();
-        }, 1000);
+        }, 250);
 
         window.addEventListener("load", async () => {
             const { data, error } = await supabase.auth.getSession();
