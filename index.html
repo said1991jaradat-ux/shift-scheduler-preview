@@ -2658,6 +2658,7 @@
                                 <th class="p-2.5">الحالة</th>
                                 <th class="p-2.5">رصيد الإجازات</th>
                                 <th class="p-2.5">الاستراحة</th>
+                                <th class="p-2.5">الوقت المنقضي / المتبقي</th>
                                 <th class="p-2.5">إجراء</th>
                             </tr>
                         </thead>
@@ -2677,6 +2678,9 @@
                                     <button onclick="toggleEmployeeBreak(${emp.id})" class="px-2 py-1 rounded ${emp.onBreak ? 'bg-amber-500 text-slate-950 font-extrabold' : 'bg-slate-800 text-slate-300'} cursor-pointer">
                                         ${emp.onBreak ? 'في استراحة' : 'خروج استراحة'}
                                     </button>
+                                </td>
+                                <td class="p-2 font-mono text-xs ${emp.onBreak ? 'text-amber-300' : 'text-slate-500'}">
+                                    <span id="manager-break-timer-${emp.id}" data-break-start="${emp.onBreak && emp.breakStartedAt ? escapeHtml(emp.breakStartedAt) : ''}">${emp.onBreak && emp.breakStartedAt ? '...' : '—'}</span>
                                 </td>
                                 <td class="p-2"><button onclick="closeWfmHubModal(); openEditEmployeeModal(${emp.id});" class="text-sky-400 hover:underline font-bold cursor-pointer">تعديل</button></td>
                             </tr>`).join('')}
@@ -3774,9 +3778,18 @@
                 .select("id").eq("employee_id", employeeId).is("ended_at", null).limit(1);
             if (activeError) return { ok:false, message:"تعذر التحقق من حالة الاستراحة." };
             if (active?.length) return { ok:false, message:"أنت بالفعل في استراحة." };
-            const { error } = await supabase.from("employee_break_sessions").insert({ employee_id:Number(employeeId) });
+            const startedAt = new Date().toISOString();
+            const { data: created, error } = await supabase.from("employee_break_sessions")
+                .insert({ employee_id:Number(employeeId) }).select("id,started_at").single();
             if (error) { console.error("Break start failed:", error); return { ok:false, message:"تعذر حفظ بدء الاستراحة. تحقق من إعدادات قاعدة البيانات." }; }
-            await loadUserData(activeProfile);
+            const emp = employees.find(e => Number(e.id) === Number(employeeId));
+            if (emp) {
+                emp.onBreak = true;
+                emp.breakStartedAt = created?.started_at || startedAt;
+                emp.breakSessionId = created?.id || null;
+            }
+            renderActiveView();
+            queueRealtimeRefresh();
             return { ok:true };
         };
 
@@ -3881,8 +3894,27 @@
             }
         };
 
+        function updateManagerBreakTimers() {
+            document.querySelectorAll("[id^='manager-break-timer-'][data-break-start]").forEach(node => {
+                const started = new Date(node.dataset.breakStart || "").getTime();
+                if (!Number.isFinite(started) || !started) { node.textContent = "—"; return; }
+                const elapsed = Math.max(0, Math.floor((Date.now() - started) / 1000));
+                const remaining = Math.max(0, 1800 - elapsed);
+                const fmt = n => String(n).padStart(2, "0");
+                if (elapsed >= 1800) {
+                    const over = elapsed - 1800;
+                    node.textContent = "تجاوز +" + fmt(Math.floor(over / 60)) + ":" + fmt(over % 60);
+                    node.className = "text-rose-300 font-bold";
+                } else {
+                    node.textContent = "منقضي " + fmt(Math.floor(elapsed / 60)) + ":" + fmt(elapsed % 60) +
+                        " | متبقي " + fmt(Math.floor(remaining / 60)) + ":" + fmt(remaining % 60);
+                }
+            });
+        }
+
         setInterval(() => {
             if (window.getSupabaseSession?.()?.role === "Agent") window.renderEmployeeBreakPanel?.();
+            updateManagerBreakTimers();
         }, 1000);
 
         window.addEventListener("load", async () => {
