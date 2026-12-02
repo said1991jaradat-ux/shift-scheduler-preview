@@ -3736,7 +3736,10 @@
                 .on("postgres_changes", { event: "*", schema: "public", table: "leave_requests" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "user_notifications" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_snapshots" }, () => queueRealtimeRefresh())
-                .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => queueBreakRealtimeRefresh());
+                .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => {
+                    queueBreakRealtimeRefresh();
+                    queueRealtimeRefresh();
+                });
             if (["Supervisor", "Team Leader"].includes(profile.role)) {
                 channel.on("postgres_changes", { event: "*", schema: "public", table: "audit_logs" }, () => queueAuditRealtimeRefresh());
             }
@@ -4074,6 +4077,7 @@
             emp.breakStartedAt = created?.started_at || startedAt;
             emp.breakSessionId = created?.id || null;
             renderEmployeeBreakPanel();
+            if (typeof window.addAuditEntry === "function") window.addAuditEntry("بدء استراحة", emp.name, "بواسطة الموظف");
             return { ok:true };
         };
 
@@ -4091,6 +4095,10 @@
                 ended_at:new Date().toISOString(), ended_by:session.userId, ended_by_role:session.role
             }).eq("id", active.id);
             if (error) { console.error("Break end failed:", error); return { ok:false, message:"تعذر إنهاء الاستراحة." }; }
+            if (!byManager && typeof window.addAuditEntry === "function") {
+                const endedEmployee = employees.find(emp => Number(emp.id) === Number(employeeId));
+                window.addAuditEntry("إنهاء استراحة", endedEmployee?.name || String(employeeId), "بواسطة الموظف");
+            }
             await loadUserData(activeProfile);
             return { ok:true };
         };
