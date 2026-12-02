@@ -2004,7 +2004,7 @@
             const defB = Math.max(0, parseInt(document.getElementById('min-hour-B').value, 10) || 0);
             const defC = Math.max(0, parseInt(document.getElementById('min-hour-C').value, 10) || 0);
             weekDays.forEach(d => {
-                hourlyRequiredTargets[d.dayIndex] = Array.from({ length: 24 }, (_, h) => h === 0 ? 5 : (h < 8 ? defA : (h < 16 ? defB : defC)));
+                hourlyRequiredTargets[d.dayIndex] = Array.from({ length: 24 }, (_, h) => h === 0 ? 5 : (h < 8 ? defA : (h < 16 ? defB : 2)));
             });
             addAuditEntry('تحديث الاحتياج بالساعة', `A:${defA} / B:${defB} / C:${defC}`, 'تعديل الحدود الافتراضية');
             renderActiveView();
@@ -2926,7 +2926,7 @@
             wfmConfig.occupancyPct = parseInt(document.getElementById('wfm-occ-inp').value, 10) || 85;
             wfmConfig.shrinkagePct = parseInt(document.getElementById('wfm-shrink-inp').value, 10) || 18;
             const perHour = Math.max(1, Math.min(35, Math.ceil(recommended / 8)));
-            hourlyRequiredTargets[activeDayIndex] = new Array(24).fill(perHour);
+            hourlyRequiredTargets[activeDayIndex] = Array.from({ length: 24 }, (_, h) => h === 0 ? 5 : (h >= 16 ? 2 : perHour));
             addAuditEntry('تحديث توقع الاحتياج', `موصى به: ${recommended} (${perHour}/ساعة)`, 'توقع حجم الاتصالات');
             saveStateToCloud();
             renderActiveView();
@@ -2972,6 +2972,11 @@
             employees = JSON.parse(JSON.stringify(snap.data.employees));
             dailySupervisors = JSON.parse(JSON.stringify(snap.data.dailySupervisors));
             hourlyRequiredTargets = JSON.parse(JSON.stringify(snap.data.hourlyRequiredTargets));
+            weekDays.forEach(day => {
+                if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
+                hourlyRequiredTargets[day.dayIndex][0] = 5;
+                for (let hour = 16; hour < 24; hour++) hourlyRequiredTargets[day.dayIndex][hour] = 2;
+            });
             addAuditEntry('استعادة نسخة جدول', snap.label, 'استرجاع نسخة سابقة');
             saveStateToCloud();
             renderActiveView();
