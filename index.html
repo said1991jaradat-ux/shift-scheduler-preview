@@ -2170,7 +2170,7 @@
                         return (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length > 0;
                     })
                     .sort((a, b) => {
-                        const priority = name => name === 'Adel' ? 0 : name === 'Amjad' ? 1 : 2;
+                        const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                         const priorityDiff = priority(a.name) - priority(b.name);
                         if (priorityDiff !== 0) return priorityDiff;
                         const idxA = orderedNames.indexOf(a.name);
@@ -2190,7 +2190,7 @@
                     .map(name => employees.find(e => e.name === name))
                     .filter(emp => emp && (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length === 0)
                     .sort((a, b) => {
-                        const priority = name => name === 'Adel' ? 0 : name === 'Amjad' ? 1 : 2;
+                        const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                         return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
                     });
             }
@@ -2481,7 +2481,7 @@
 
             const tbody = document.getElementById('weekly-tbody');
             const orderedEmployees = employees.slice().sort((a, b) => {
-                const priority = name => name === 'Adel' ? 0 : name === 'Amjad' ? 1 : 2;
+                const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                 return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
             });
             tbody.innerHTML = orderedEmployees.map(emp => {
@@ -2596,7 +2596,7 @@
                         </thead>
                         <tbody class="divide-y divide-slate-800/70">
                             ${employees.slice().sort((a, b) => {
-                                const priority = name => name === 'Adel' ? 0 : name === 'Amjad' ? 1 : 2;
+                                const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                                 return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
                             }).map(emp => `<tr>
                                 <td class="p-2 font-mono text-slate-400">${escapeHtml(emp.empCode || '')}</td>
