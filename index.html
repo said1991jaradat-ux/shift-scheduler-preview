@@ -1289,7 +1289,7 @@
             URL.revokeObjectURL(url);
         }
 
-        function addNotification(title, message, targetRole = 'ALL') {
+        function addNotification(title, message, targetRole = 'ALL', recipientEmployeeId = null) {
             notifications.unshift({
                 id: 'NTF-' + Date.now() + '-' + Math.floor(Math.random() * 999),
                 title,
@@ -1300,6 +1300,10 @@
             });
             if (notifications.length > 80) notifications = notifications.slice(0, 80);
             try { localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(notifications)); } catch (e) {}
+            if (!_applyingRemoteCloudState && typeof window.persistUserNotification === 'function') {
+                window.persistUserNotification(title, message, targetRole, recipientEmployeeId)
+                    .catch(error => console.error('Notification persistence failed:', error));
+            }
             updateNotifBadge();
         }
 
@@ -1355,6 +1359,10 @@
         }
 
         function markAllNotificationsRead() {
+            const persistentIds = notifications.map(n => n.id).filter(id => Number.isInteger(Number(id)));
+            if (persistentIds.length && typeof window.markUserNotificationsRead === 'function') {
+                window.markUserNotificationsRead(persistentIds).catch(error => console.warn('Could not sync notification read state:', error));
+            }
             notifications.forEach(n => n.read = true);
             try { localStorage.setItem(NOTIF_STORAGE_KEY, JSON.stringify(notifications)); } catch (e) {}
             updateNotifBadge();
@@ -1609,7 +1617,7 @@
             if (!saved?.ok) { showToast(saved?.message || 'تعذر حفظ طلب الإجازة.', 'warning'); return; }
             leaveRequests.unshift(newReq);
             saveLeaveRequests();
-            addNotification('طلب إجازة جديد', `قدّم (${empName}) طلب ${leaveType} ليوم ${dateStr} للمشرف (${directSupervisor}).`);
+            addNotification('طلب إجازة جديد', `قدّم (${empName}) طلب ${leaveType} ليوم ${dateStr} للمشرف (${directSupervisor}).`, 'Supervisor');
             addAuditEntry('تقديم طلب إجازة', empName, `${leaveType} — ${dateStr}`);
             closeLeaveRequestModal();
             renderActiveView();
@@ -1649,11 +1657,11 @@
             if (decision === 'APPROVED') {
                 const actualRemoved = removeEmployeeFromDaySchedule(req.employeeName, req.dayIndex);
                 if (actualRemoved > 0) req.removedHours = actualRemoved;
-                addNotification('اعتماد إجازة', `تمت الموافقة على إجازة (${req.employeeName}) ليوم ${dayObj ? dayObj.ar : ''}.`);
+                addNotification('اعتماد إجازة', `تمت الموافقة على إجازة (${req.employeeName}) ليوم ${dayObj ? dayObj.ar : ''}.`, 'Agent', employees.find(e => e.name === req.employeeName)?.id || null);
                 addAuditEntry('اعتماد إجازة', req.employeeName, `حذف ${req.removedHours} ساعات من ${dayObj ? dayObj.ar : ''}`);
                 showToast(`تمت الموافقة على إجازة (${req.employeeName}) وحذفه من جدول الدوام.`, 'success');
             } else {
-                addNotification('رفض إجازة', `تم رفض طلب إجازة (${req.employeeName}) ليوم ${dayObj ? dayObj.ar : ''}.`);
+                addNotification('رفض إجازة', `تم رفض طلب إجازة (${req.employeeName}) ليوم ${dayObj ? dayObj.ar : ''}.`, 'Agent', employees.find(e => e.name === req.employeeName)?.id || null);
                 addAuditEntry('رفض إجازة', req.employeeName, `رفض طلب ${req.date}`);
                 showToast(`تم رفض طلب الإجازة الخاص بـ (${req.employeeName}).`, 'info');
             }
@@ -2897,19 +2905,22 @@
             showToast('تم تسجيل الحدث الطارئ وإرسال تنبيه.', 'warning');
         }
 
-        function createScheduleSnapshot() {
-            scheduleSnapshots.unshift({
+        async function createScheduleSnapshot() {
+            const snapshot = {
                 id: 'SNP-' + Date.now(),
                 label: `نسخة جدول — ${weekDays.find(d => d.dayIndex === activeDayIndex)?.ar || ''}`,
                 by: currentSession ? currentSession.employeeName : 'Sup',
                 createdAt: new Date().toISOString(),
                 data: JSON.parse(JSON.stringify({ employees, dailySupervisors, hourlyRequiredTargets }))
-            });
+            };
+            scheduleSnapshots.unshift(snapshot);
             if (scheduleSnapshots.length > 20) scheduleSnapshots = scheduleSnapshots.slice(0, 20);
             try { localStorage.setItem(SNAPSHOTS_STORAGE_KEY, JSON.stringify(scheduleSnapshots)); } catch (e) {}
+            const saved = await window.persistScheduleSnapshot?.(snapshot);
             addAuditEntry('حفظ نسخة جدول', 'Snapshot', 'أرشفة نسخة احتياطية');
             renderWfmHubContent();
-            showToast('تم حفظ نسخة جديدة من الجدول.', 'success');
+            if (saved?.ok) showToast('تم حفظ النسخة محليًا وفي Supabase.', 'success');
+            else showToast('حُفظت نسخة محلية، لكن تعذر تأكيد حفظها سحابيًا. راجع إعداد ترحيل النسخ الاحتياطية.', 'warning');
         }
 
         function restoreScheduleSnapshot(snapId) {
@@ -3023,7 +3034,7 @@
             });
 
             addAuditEntry(editId ? 'تعديل موظف' : 'إضافة موظف', name, auditReason);
-            addNotification('تحديث مناوبة موظف', `تم تحديث جدول وبيانات (${name}) — ${auditReason}`);
+            addNotification('تحديث مناوبة موظف', `تم تحديث جدول وبيانات (${name}) — ${auditReason}`, 'Agent', employees.find(e => e.name === name)?.id || null);
             closeEmployeeModal();
             renderActiveView();
             saveStateToCloud();
@@ -3568,6 +3579,8 @@
                 }
                 if (Array.isArray(payload.auditLogs)) auditLogs = payload.auditLogs;
                 if (Array.isArray(payload.breakHistory)) breakHistory = payload.breakHistory;
+                if (Array.isArray(payload.notifications)) notifications = payload.notifications;
+                if (Array.isArray(payload.scheduleSnapshots)) scheduleSnapshots = payload.scheduleSnapshots;
                 leaveRequests = Array.isArray(payload.leaveRequests) ? payload.leaveRequests : [];
                 accounts = Array.isArray(payload.profiles) ? payload.profiles.map(p => ({id:p.id,username:p.email,employeeName:p.full_name || p.email,role:p.role,employeeId:p.employee_id,mustChangePassword:!!p.must_change_password})) : [];
                 syncTargetInputsFromState();
@@ -3636,6 +3649,41 @@
             if (error) throw error;
             return data;
         };
+        window.persistUserNotification = async (title, message, targetRole = "ALL", recipientEmployeeId = null) => {
+            const { data, error } = await supabase.rpc("create_user_notifications", {
+                p_title: String(title || "").slice(0, 200),
+                p_message: String(message || "").slice(0, 2000),
+                p_target_role: targetRole || "ALL",
+                p_recipient_employee_id: recipientEmployeeId ? Number(recipientEmployeeId) : null
+            });
+            if (error) throw error;
+            return data;
+        };
+        window.markUserNotificationsRead = async ids => {
+            const cleanIds = (ids || []).map(Number).filter(Number.isInteger);
+            if (!cleanIds.length) return;
+            const { error } = await supabase.from("user_notifications")
+                .update({ read_at: new Date().toISOString() })
+                .in("id", cleanIds);
+            if (error) throw error;
+        };
+        window.persistScheduleSnapshot = async snapshot => {
+            const session = window.getSupabaseSession();
+            if (!session || !["Supervisor", "Team Leader"].includes(session.role)) return { ok: false };
+            const { error } = await supabase.from("schedule_snapshots").insert({
+                id: snapshot.id,
+                label: snapshot.label,
+                created_by: session.userId,
+                created_by_name: session.employeeName,
+                snapshot_data: snapshot.data,
+                created_at: snapshot.createdAt
+            });
+            if (error) {
+                console.error("Schedule snapshot persistence failed:", error);
+                return { ok: false, message: error.message };
+            }
+            return { ok: true };
+        };
 
         let activeUserId = null;
         let bootstrapInProgress = false;
@@ -3686,6 +3734,8 @@
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_state" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "leave_requests" }, () => queueRealtimeRefresh())
+                .on("postgres_changes", { event: "*", schema: "public", table: "user_notifications" }, () => queueRealtimeRefresh())
+                .on("postgres_changes", { event: "*", schema: "public", table: "schedule_snapshots" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => queueBreakRealtimeRefresh());
             if (["Supervisor", "Team Leader"].includes(profile.role)) {
                 channel.on("postgres_changes", { event: "*", schema: "public", table: "audit_logs" }, () => queueAuditRealtimeRefresh());
@@ -3863,6 +3913,30 @@
                 }
             }
 
+            const notificationResult = await supabase.from("user_notifications")
+                .select("id,title,message,created_at,read_at")
+                .order("created_at", { ascending: false }).limit(100);
+            if (notificationResult.error) throw notificationResult.error;
+            const userNotifications = (notificationResult.data || []).map(row => ({
+                id: row.id, title: row.title, message: row.message,
+                targetRole: "PERSONAL", read: !!row.read_at, createdAt: row.created_at
+            }));
+
+            let persistentSnapshots = [];
+            if (profile.role === "Supervisor" || profile.role === "Team Leader") {
+                const snapshotResult = await supabase.from("schedule_snapshots")
+                    .select("id,label,created_by_name,created_at,snapshot_data")
+                    .order("created_at", { ascending: false }).limit(20);
+                if (snapshotResult.error) {
+                    console.warn("Persistent snapshots could not be loaded:", snapshotResult.error.message);
+                } else {
+                    persistentSnapshots = (snapshotResult.data || []).map(row => ({
+                        id: row.id, label: row.label, by: row.created_by_name,
+                        createdAt: row.created_at, data: row.snapshot_data
+                    }));
+                }
+            }
+
             const leaveResult = await supabase
                 .from("leave_requests")
                 .select("request_id,request_data")
@@ -3883,7 +3957,7 @@
                 profiles = profileResult.data || [];
             }
 
-            window.applySupabaseState({ employees, schedule, leaveRequests, profiles, auditLogs: persistentAuditLogs || undefined, breakHistory: persistentBreakHistory });
+            window.applySupabaseState({ employees, schedule, leaveRequests, profiles, auditLogs: persistentAuditLogs || undefined, breakHistory: persistentBreakHistory, notifications: userNotifications, scheduleSnapshots: persistentSnapshots });
             return employees;
         }
 
