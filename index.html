@@ -3517,7 +3517,6 @@
                         return { ...emp, hourly: { ...exactDefaults, ...savedHourly } };
                     });
                 }
-                if (Array.isArray(payload.auditLogs)) auditLogs = payload.auditLogs;
                 if (payload.schedule) {
                     dailySupervisors = { ...dailySupervisors, ...normalizeDayMapArrays(payload.schedule.daily_supervisors || {}, 24) };
                     hourlyRequiredTargets = { ...hourlyRequiredTargets, ...normalizeDayMapArrays(payload.schedule.hourly_required_targets || {}, 24) };
@@ -3525,6 +3524,7 @@
                     if (Array.isArray(payload.schedule.audit_logs)) auditLogs = payload.schedule.audit_logs;
                     if (Array.isArray(payload.schedule.notifications)) notifications = payload.schedule.notifications;
                 }
+                if (Array.isArray(payload.auditLogs)) auditLogs = payload.auditLogs;
                 leaveRequests = Array.isArray(payload.leaveRequests) ? payload.leaveRequests : [];
                 accounts = Array.isArray(payload.profiles) ? payload.profiles.map(p => ({id:p.id,username:p.email,employeeName:p.full_name || p.email,role:p.role,employeeId:p.employee_id,mustChangePassword:!!p.must_change_password})) : [];
                 syncTargetInputsFromState();
