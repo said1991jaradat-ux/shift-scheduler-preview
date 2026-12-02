@@ -332,7 +332,11 @@
                     <i data-lucide="info" class="w-4 h-4 text-sky-400 shrink-0"></i>
                     <span id="role-permission-text"></span>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                    <span id="realtime-status" class="inline-flex items-center gap-1.5 rounded-full border border-slate-700 bg-slate-950 px-2.5 py-1 text-[11px] font-bold text-amber-300" role="status" aria-live="polite">
+                        <span id="realtime-status-dot" class="h-2 w-2 rounded-full bg-amber-400"></span>
+                        <span id="realtime-status-text">جاري فحص المزامنة...</span>
+                    </span>
                     <span id="last-audit-summary" class="text-[11px] text-slate-400 hidden sm:inline"></span>
                     <span id="role-mode-pill" class="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold"></span>
                 </div>
@@ -3535,23 +3539,71 @@
         let bootstrapInProgress = false;
         let realtimeChannel = null;
         let realtimeRefreshTimer = null;
+        let realtimeRetryTimer = null;
+        let realtimeRetryDelay = 3000;
         let activeProfile = null;
 
+        function setRealtimeStatus(state, message) {
+            const badge = document.getElementById("realtime-status");
+            const dot = document.getElementById("realtime-status-dot");
+            const label = document.getElementById("realtime-status-text");
+            const headerLabel = document.getElementById("sync-text");
+            if (label) label.textContent = message;
+            if (headerLabel) headerLabel.textContent = message;
+            if (!badge || !dot) return;
+            const styles = {
+                connected: ["border-emerald-500/40", "text-emerald-300", "bg-emerald-400"],
+                waiting: ["border-amber-500/40", "text-amber-300", "bg-amber-400"],
+                error: ["border-rose-500/40", "text-rose-300", "bg-rose-400"]
+            };
+            badge.className = "inline-flex items-center gap-1.5 rounded-full border bg-slate-950 px-2.5 py-1 text-[11px] font-bold " + (styles[state] || styles.waiting)[0] + " " + (styles[state] || styles.waiting)[1];
+            dot.className = "h-2 w-2 rounded-full " + (styles[state] || styles.waiting)[2];
+        }
+
+        function scheduleRealtimeRetry(profile) {
+            if (!profile || activeProfile?.id !== profile.id || realtimeRetryTimer) return;
+            setRealtimeStatus("waiting", "إعادة الاتصال بالمزامنة...");
+            realtimeRetryTimer = setTimeout(() => {
+                realtimeRetryTimer = null;
+                if (activeProfile?.id === profile.id && activeUserId) startRealtimeSync(profile);
+            }, realtimeRetryDelay);
+            realtimeRetryDelay = Math.min(realtimeRetryDelay * 2, 30000);
+        }
+
         function startRealtimeSync(profile) {
-            if (realtimeChannel) supabase.removeChannel(realtimeChannel);
+            if (!profile) return;
             activeProfile = profile;
-            realtimeChannel = supabase.channel("shift-scheduler-live-" + profile.id)
+            if (realtimeRetryTimer) { clearTimeout(realtimeRetryTimer); realtimeRetryTimer = null; }
+            if (realtimeChannel) {
+                const oldChannel = realtimeChannel;
+                realtimeChannel = null;
+                supabase.removeChannel(oldChannel);
+            }
+            setRealtimeStatus("waiting", "جاري الاتصال بالمزامنة...");
+            const channel = supabase.channel("shift-scheduler-live-" + profile.id + "-" + Date.now())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_state" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "leave_requests" }, () => queueRealtimeRefresh())
-                .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => queueRealtimeRefresh())
-                .subscribe((status) => {
-                    if (status === "SUBSCRIBED") {
-                        const label = document.getElementById("sync-text");
-                        if (label) label.textContent = "مزامنة مباشرة مفعّلة";
-                    }
-                });
+                .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => queueRealtimeRefresh());
+            realtimeChannel = channel;
+            channel.subscribe((status, error) => {
+                if (realtimeChannel !== channel || activeProfile?.id !== profile.id) return;
+                if (status === "SUBSCRIBED") {
+                    realtimeRetryDelay = 3000;
+                    setRealtimeStatus("connected", "المزامنة الفورية مفعّلة");
+                } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+                    console.warn("Supabase Realtime status:", status, error || "");
+                    setRealtimeStatus("error", "المزامنة غير متصلة؛ جارٍ إعادة المحاولة");
+                    scheduleRealtimeRetry(profile);
+                } else {
+                    setRealtimeStatus("waiting", "جاري الاتصال بالمزامنة...");
+                }
+            });
         }
+
+        window.addEventListener("online", () => {
+            if (activeProfile && activeUserId) startRealtimeSync(activeProfile);
+        });
 
         function queueRealtimeRefresh() {
             if (realtimeRefreshTimer) clearTimeout(realtimeRefreshTimer);
@@ -3750,8 +3802,10 @@
             await supabase.auth.signOut();
             activeUserId = null;
             activeProfile = null;
+            if (realtimeRetryTimer) { clearTimeout(realtimeRetryTimer); realtimeRetryTimer = null; }
             if (realtimeChannel) { await supabase.removeChannel(realtimeChannel); realtimeChannel = null; }
             if (realtimeRefreshTimer) { clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer = null; }
+            setRealtimeStatus("waiting", "تم إيقاف المزامنة");
             window.clearSupabaseSession();
         };
 
