@@ -78,3 +78,16 @@ $$;
 
 revoke all on function public.append_audit_log(text,text,text,integer) from public, anon;
 grant execute on function public.append_audit_log(text,text,text,integer) to authenticated;
+
+-- Publish the immutable audit table so manager dashboards receive new entries instantly.
+do $
+begin
+    if not exists (
+        select 1 from pg_publication_tables
+        where pubname = 'supabase_realtime'
+          and schemaname = 'public'
+          and tablename = 'audit_logs'
+    ) then
+        alter publication supabase_realtime add table public.audit_logs;
+    end if;
+end $;
