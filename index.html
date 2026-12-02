@@ -4103,11 +4103,16 @@
                 .order("started_at", { ascending:false }).limit(1).maybeSingle();
             if (findError) return { ok:false, message:"تعذر العثور على الاستراحة النشطة." };
             if (!active) return { ok:false, message:"لا توجد استراحة نشطة لهذا الموظف." };
-            const { error } = await supabase.from("employee_break_sessions").update({
+            const endPayload = {
                 ended_at:new Date().toISOString(), ended_by:session.userId,
                 ended_by_role:session.role, ended_by_name:session.employeeName
-            }).eq("id", active.id);
-            if (error) { console.error("Break end failed:", error); return { ok:false, message:"تعذر إنهاء الاستراحة." }; }
+            };
+            let endResult = await supabase.from("employee_break_sessions").update(endPayload).eq("id", active.id);
+            if (endResult.error && /ended_by_name|column/i.test(endResult.error.message || "")) {
+                const { ended_by_name, ...legacyPayload } = endPayload;
+                endResult = await supabase.from("employee_break_sessions").update(legacyPayload).eq("id", active.id);
+            }
+            if (endResult.error) { console.error("Break end failed:", endResult.error); return { ok:false, message:"تعذر إنهاء الاستراحة." }; }
             if (!byManager && typeof window.addAuditEntry === "function") {
                 const endedEmployee = employees.find(emp => Number(emp.id) === Number(employeeId));
                 window.addAuditEntry("إنهاء استراحة", endedEmployee?.name || String(employeeId), "بواسطة الموظف");
