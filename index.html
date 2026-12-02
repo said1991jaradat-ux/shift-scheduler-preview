@@ -3644,6 +3644,9 @@
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_state" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "leave_requests" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => queueBreakRealtimeRefresh());
+            if (["Supervisor", "Team Leader"].includes(profile.role)) {
+                channel.on("postgres_changes", { event: "*", schema: "public", table: "audit_logs" }, () => queueAuditRealtimeRefresh());
+            }
             realtimeChannel = channel;
             channel.subscribe((status, error) => {
                 if (realtimeChannel !== channel || activeProfile?.id !== profile.id) return;
@@ -3687,6 +3690,35 @@
         function queueBreakRealtimeRefresh() {
             if (breakRefreshTimer) clearTimeout(breakRefreshTimer);
             breakRefreshTimer = setTimeout(() => refreshBreakSessionsOnly().catch(err => console.warn("Break refresh error:", err)), 80);
+        }
+
+        let auditRefreshTimer = null;
+        function queueAuditRealtimeRefresh() {
+            if (auditRefreshTimer) clearTimeout(auditRefreshTimer);
+            auditRefreshTimer = setTimeout(async () => {
+                auditRefreshTimer = null;
+                if (!activeProfile || !["Supervisor", "Team Leader"].includes(activeProfile.role)) return;
+                try {
+                    const result = await supabase.from("audit_logs")
+                        .select("id,actor_name,actor_role,action,target,reason,day_index,created_at")
+                        .order("created_at", { ascending: false }).limit(200);
+                    if (result.error) throw result.error;
+                    const rows = (result.data || []).map(row => ({
+                        id: row.id,
+                        actor: (row.actor_name || "مستخدم") + " (" + (row.actor_role || "") + ")",
+                        action: row.action,
+                        target: row.target,
+                        reason: row.reason,
+                        dayIndex: row.day_index,
+                        timestamp: row.created_at
+                    }));
+                    window.applySupabaseState({ auditLogs: rows });
+                    const hub = document.getElementById("wfm-hub-modal");
+                    if (hub && !hub.classList.contains("hidden") && activeHubTab === "analytics") renderWfmHubContent();
+                } catch (error) {
+                    console.warn("Live audit refresh failed:", error);
+                }
+            }, 120);
         }
 
         function queueRealtimeRefresh() {
