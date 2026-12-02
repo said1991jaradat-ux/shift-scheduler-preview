@@ -56,6 +56,135 @@ if (callerProfile?.role !== "Supervisor") {
   return json({ error: "هذه العملية متاحة للمشرف فقط." }, 403);
 }
     const body = await req.json();
+
+    if (body.bulk === true) {
+      const approvedEmails: Record<number, string> = {
+        38: "ahmed.amer@mada.ps", 20: "ashraf.daraghmeh@mada.ps",
+        33: "ayham.alia@mada.ps", 15: "basil.midani@mada.ps",
+        18: "fadi.shobaki@mada.ps", 32: "islam.khatatbeh@mada.ps",
+        21: "mahmoud.atatrah@mada.ps", 28: "mahmoud.thabet@mada.ps",
+        27: "mohamad.hamdan@mada.ps", 22: "mohammad.awwad@mada.ps",
+        17: "mohammad.faqih@mada.ps", 25: "mohammad.sous@mada.ps",
+        16: "mohammad.yassin@mada.ps", 30: "mohammed.ahmed@mada.ps",
+        37: "mohammed.hajjaj@mada.ps", 23: "muhammad.aljamal@mada.ps",
+        31: "omar.alselkhi@mada.ps", 34: "sameh.hindi@mada.ps",
+        24: "sari.salahidin@mada.ps", 35: "waseem.abujamous@mada.ps",
+        36: "yanal.turkman@mada.ps", 29: "yazan.walweel@mada.ps",
+        26: "yousef.abushaar@mada.ps", 1: "lara.noor@mada.ps",
+        2: "amjad.shouli@mada.ps", 3: "adel.shkokani@mada.ps",
+        4: "safya.khdeer@mada.ps", 5: "nashat.atari@mada.ps",
+        6: "noor.hweati@mada.ps", 7: "ahed.ghnimat@mada.ps",
+        8: "beesan.ajaj@mada.ps", 9: "hadeel.makhtoob@mada.ps",
+        10: "mai.saboobeh@mada.ps", 11: "maremar.samara@mada.ps",
+        12: "noor.ibrahim@mada.ps", 13: "renal.abunjem@mada.ps",
+        14: "momen.iter@mada.ps", 39: "naeem.eideh@mada.ps"
+      };
+
+      const password = String(body.temporary_password || "");
+      if (password.length < 8) {
+        return json({ error: "كلمة المرور المؤقتة يجب ألا تقل عن 8 أحرف." }, 400);
+      }
+
+      const employeeIds = Object.keys(approvedEmails).map(Number);
+      const { data: employeeRows, error: employeesError } = await admin
+        .from("employees")
+        .select("id,employee_data")
+        .in("id", employeeIds);
+
+      if (employeesError) {
+        console.error("Bulk employee lookup failed:", employeesError);
+        return json({ error: "تعذر قراءة قائمة الموظفين من قاعدة البيانات." }, 500);
+      }
+
+      const { data: profileRows, error: profilesError } = await admin
+        .from("profiles")
+        .select("employee_id,email");
+
+      if (profilesError) {
+        console.error("Bulk profile lookup failed:", profilesError);
+        return json({ error: "تعذر قراءة الحسابات الموجودة." }, 500);
+      }
+
+      const employeeMap = new Map((employeeRows || []).map((row: any) => [Number(row.id), row]));
+      const existingEmployeeIds = new Set((profileRows || [])
+        .filter((row: any) => row.employee_id !== null)
+        .map((row: any) => Number(row.employee_id)));
+      const existingEmails = new Set((profileRows || [])
+        .map((row: any) => String(row.email || "").toLowerCase()));
+
+      const created: Array<{ employee_id: number; employee_name: string; email: string; role: string }> = [];
+      const skipped: Array<{ employee_id: number; email: string; reason: string }> = [];
+      const failed: Array<{ employee_id: number; email: string; reason: string }> = [];
+
+      for (const employeeId of employeeIds) {
+        const email = approvedEmails[employeeId];
+        if (existingEmployeeIds.has(employeeId) || existingEmails.has(email)) {
+          skipped.push({ employee_id: employeeId, email, reason: "يوجد حساب مرتبط مسبقًا" });
+          continue;
+        }
+
+        const employee = employeeMap.get(employeeId);
+        if (!employee) {
+          failed.push({ employee_id: employeeId, email, reason: "سجل الموظف غير موجود" });
+          continue;
+        }
+
+        const employeeRole = String(employee.employee_data?.role || "Agent");
+        if (!["Supervisor", "Team Leader", "Agent"].includes(employeeRole)) {
+          failed.push({ employee_id: employeeId, email, reason: "دور الموظف غير معتمد" });
+          continue;
+        }
+
+        const { data: createdUser, error: createError } = await admin.auth.admin.createUser({
+          email,
+          password,
+          email_confirm: true,
+          user_metadata: { employee_id: employeeId }
+        });
+
+        if (createError || !createdUser.user) {
+          failed.push({
+            employee_id: employeeId,
+            email,
+            reason: createError?.message || "تعذر إنشاء حساب الدخول"
+          });
+          continue;
+        }
+
+        const fullName = String(employee.employee_data?.name || email);
+        const { error: insertError } = await admin.from("profiles").insert({
+          id: createdUser.user.id,
+          email,
+          full_name: fullName,
+          role: employeeRole,
+          employee_id: employeeId,
+          must_change_password: true
+        });
+
+        if (insertError) {
+          await admin.auth.admin.deleteUser(createdUser.user.id);
+          console.error("Bulk profile insert failed:", { employeeId, code: insertError.code });
+          failed.push({ employee_id: employeeId, email, reason: "فشل ربط الحساب بسجل الموظف؛ تم التراجع عن إنشائه" });
+          continue;
+        }
+
+        created.push({ employee_id: employeeId, employee_name: fullName, email, role: employeeRole });
+      }
+
+      return json({
+        ok: true,
+        created,
+        skipped,
+        failed,
+        summary: {
+          total: employeeIds.length,
+          created: created.length,
+          skipped: skipped.length,
+          failed: failed.length
+        }
+      });
+    }
+
     const email = String(body.email || "").trim().toLowerCase();
     const employeeId = Number(body.employee_id);
     const password = String(body.temporary_password || "");
