@@ -2837,7 +2837,7 @@
                                         const start = new Date(row.startedAt);
                                         const end = row.endedAt ? new Date(row.endedAt) : null;
                                         const mins = end ? Math.max(0, Math.round((end - start) / 60000)) : null;
-                                        return `<tr><td class="p-2 font-bold text-white">${escapeHtml(row.employeeName)}</td><td class="p-2 font-mono text-slate-300">${escapeHtml(start.toLocaleString('ar-EG'))}</td><td class="p-2 font-mono text-slate-300">${end ? escapeHtml(end.toLocaleString('ar-EG')) : '<span class="text-amber-300">نشطة</span>'}</td><td class="p-2">${mins === null ? '—' : mins + ' دقيقة'}</td><td class="p-2 text-sky-300">${escapeHtml(row.endedByRole || (end ? 'غير محدد' : '—'))}</td></tr>`;
+                                        return `<tr><td class="p-2 font-bold text-white">${escapeHtml(row.employeeName)}</td><td class="p-2 font-mono text-slate-300">${escapeHtml(start.toLocaleString('ar-EG'))}</td><td class="p-2 font-mono text-slate-300">${end ? escapeHtml(end.toLocaleString('ar-EG')) : '<span class="text-amber-300">نشطة</span>'}</td><td class="p-2">${mins === null ? '—' : mins + ' دقيقة'}</td><td class="p-2 text-sky-300">${escapeHtml(row.endedByName || row.endedByRole || (end ? 'غير مسجل' : '—'))}</td></tr>`;
                                     }).join('') || '<tr><td colspan="5" class="p-3 text-center text-slate-500">لا توجد استراحات مسجلة بعد.</td></tr>'}
                                 </tbody>
                             </table>
@@ -3886,7 +3886,7 @@
             let persistentBreakHistory = [];
             if (profile.role === "Supervisor" || profile.role === "Team Leader") {
                 const historyResult = await supabase.from("employee_break_sessions")
-                    .select("id,employee_id,started_at,ended_at,ended_by,ended_by_role")
+                    .select("id,employee_id,started_at,ended_at,ended_by,ended_by_role,ended_by_name")
                     .order("started_at", { ascending: false }).limit(100);
                 if (historyResult.error) {
                     console.warn("Break history could not be loaded:", historyResult.error.message);
@@ -3898,7 +3898,8 @@
                         startedAt: row.started_at,
                         endedAt: row.ended_at,
                         endedBy: row.ended_by,
-                        endedByRole: row.ended_by_role
+                        endedByRole: row.ended_by_role,
+                        endedByName: row.ended_by_name
                     }));
                 }
             }
@@ -4103,7 +4104,8 @@
             if (findError) return { ok:false, message:"تعذر العثور على الاستراحة النشطة." };
             if (!active) return { ok:false, message:"لا توجد استراحة نشطة لهذا الموظف." };
             const { error } = await supabase.from("employee_break_sessions").update({
-                ended_at:new Date().toISOString(), ended_by:session.userId, ended_by_role:session.role
+                ended_at:new Date().toISOString(), ended_by:session.userId,
+                ended_by_role:session.role, ended_by_name:session.employeeName
             }).eq("id", active.id);
             if (error) { console.error("Break end failed:", error); return { ok:false, message:"تعذر إنهاء الاستراحة." }; }
             if (!byManager && typeof window.addAuditEntry === "function") {
