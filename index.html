@@ -925,17 +925,33 @@
                 </button>
             </div>
 
-            <div class="grid sm:grid-cols-4 gap-2 bg-slate-950 p-3 rounded-2xl border border-slate-800 text-xs">
-                <input type="text" id="new-acc-username" placeholder="اسم المستخدم" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white">
-                <input type="password" id="new-acc-password" placeholder="كلمة المرور" class="bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono">
-                <select id="new-acc-role" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-white">
-                    <option value="Agent">Agent (دوامه + طلب إجازة)</option>
-                    <option value="Team Leader">Team Leader (كامل الصلاحيات)</option>
-                    <option value="Supervisor">Supervisor (كامل الصلاحيات)</option>
-                </select>
-                <button onclick="addOrUpdateAccount()" class="rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-3 py-2 cursor-pointer">حفظ الحساب</button>
+            <div class="bg-slate-950 p-4 rounded-2xl border border-slate-800 space-y-3 text-xs">
+                <div class="grid sm:grid-cols-2 gap-2">
+                    <div>
+                        <label for="new-acc-employee" class="block text-slate-300 font-bold mb-1">الموظف</label>
+                        <select id="new-acc-employee" onchange="onAccountEmployeeChange()" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                            <option value="">اختر الموظف...</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="new-acc-email" class="block text-slate-300 font-bold mb-1">البريد الإلكتروني</label>
+                        <input type="email" id="new-acc-email" autocomplete="off" placeholder="employee@mada.ps" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" dir="ltr">
+                    </div>
+                    <div>
+                        <label for="new-acc-password" class="block text-slate-300 font-bold mb-1">كلمة المرور المؤقتة الموحدة</label>
+                        <input type="password" id="new-acc-password" autocomplete="new-password" placeholder="8 أحرف على الأقل" class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white font-mono" dir="ltr">
+                    </div>
+                    <div class="flex items-end">
+                        <button id="create-account-button" onclick="addOrUpdateAccount()" class="w-full rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold px-3 py-2.5 cursor-pointer">إنشاء حساب الموظف</button>
+                    </div>
+                </div>
+                <p class="text-slate-400 leading-6">الصلاحية تُؤخذ تلقائياً من سجل الموظف. سيُطلب من الموظف تغيير كلمة المرور عند أول دخول. لا تُعرض كلمات المرور للمشرف بعد الإنشاء.</p>
             </div>
 
+            <div class="flex items-center justify-between text-xs text-slate-400">
+                <span>الحسابات المرتبطة بالموظفين</span>
+                <span id="accounts-count-label"></span>
+            </div>
             <div id="accounts-list-container" class="overflow-y-auto space-y-2 text-xs pr-1"></div>
         </div>
     </div>
@@ -2890,34 +2906,128 @@
             showToast('تم حذف الموظف من الجدول.', 'info');
         }
 
+        const APPROVED_EMPLOYEE_EMAILS = {
+            38:'ahmed.amer@mada.ps',20:'ashraf.daraghmeh@mada.ps',33:'ayham.alia@mada.ps',
+            15:'basil.midani@mada.ps',18:'fadi.shobaki@mada.ps',32:'islam.khatatbeh@mada.ps',
+            21:'mahmoud.atatrah@mada.ps',28:'mahmoud.thabet@mada.ps',27:'mohamad.hamdan@mada.ps',
+            22:'mohammad.awwad@mada.ps',17:'mohammad.faqih@mada.ps',25:'mohammad.sous@mada.ps',
+            16:'mohammad.yassin@mada.ps',30:'mohammed.ahmed@mada.ps',37:'mohammed.hajjaj@mada.ps',
+            23:'muhammad.aljamal@mada.ps',31:'omar.alselkhi@mada.ps',34:'sameh.hindi@mada.ps',
+            24:'sari.salahidin@mada.ps',35:'waseem.abujamous@mada.ps',36:'yanal.turkman@mada.ps',
+            29:'yazan.walweel@mada.ps',26:'yousef.abushaar@mada.ps',1:'lara.noor@mada.ps',
+            2:'amjad.shouli@mada.ps',3:'adel.shkokani@mada.ps',4:'safya.khdeer@mada.ps',
+            5:'nashat.atari@mada.ps',6:'noor.hweati@mada.ps',7:'ahed.ghnimat@mada.ps',
+            8:'beesan.ajaj@mada.ps',9:'hadeel.makhtoob@mada.ps',10:'mai.saboobeh@mada.ps',
+            11:'maremar.samara@mada.ps',12:'noor.ibrahim@mada.ps',13:'renal.abunjem@mada.ps',
+            14:'momen.iter@mada.ps',39:'naeem.eideh@mada.ps'
+        };
+
         function openUsersModal() {
             if (!isSupervisor()) return;
+            populateAccountEmployeeOptions();
             renderAccountsList();
             document.getElementById('users-modal').classList.remove('hidden');
             if (window.lucide) lucide.createIcons();
         }
         function closeUsersModal() { document.getElementById('users-modal').classList.add('hidden'); }
 
+        function populateAccountEmployeeOptions() {
+            const select = document.getElementById('new-acc-employee');
+            if (!select) return;
+            const selected = select.value;
+            const linked = new Set(accounts.map(a => Number(a.employeeId)));
+            const available = employees.filter(e => !linked.has(Number(e.id))).slice().sort((a,b) => {
+                const p = n => String(n || '').trim().toLowerCase() === 'adel' ? 0 : String(n || '').trim().toLowerCase() === 'amjad' ? 1 : 2;
+                return p(a.name)-p(b.name) || Number(a.id)-Number(b.id);
+            });
+            select.innerHTML = '<option value="">اختر الموظف...</option>' + available.map(emp =>
+                `<option value="${Number(emp.id)}">${escapeHtml(emp.name)} — ${escapeHtml(emp.role || 'Agent')}</option>`
+            ).join('');
+            if (available.some(e => Number(e.id) === Number(selected))) select.value = selected;
+            onAccountEmployeeChange();
+        }
+
+        function onAccountEmployeeChange() {
+            const select = document.getElementById('new-acc-employee');
+            const emailInput = document.getElementById('new-acc-email');
+            if (!select || !emailInput) return;
+            const employeeId = Number(select.value);
+            if (!employeeId) { emailInput.value = ''; return; }
+            emailInput.value = APPROVED_EMPLOYEE_EMAILS[employeeId] || '';
+        }
+
         function renderAccountsList() {
             const container = document.getElementById('accounts-list-container');
-            container.innerHTML = accounts.map(acc => `
-                <div class="flex items-center justify-between bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2">
+            const count = document.getElementById('accounts-count-label');
+            if (count) count.textContent = `${accounts.length} حساب`;
+            if (!accounts.length) {
+                container.innerHTML = '<div class="text-center text-slate-400 py-6">لا توجد حسابات مرتبطة بعد.</div>';
+                return;
+            }
+            container.innerHTML = accounts.slice().sort((a,b) => String(a.employeeName).localeCompare(String(b.employeeName))).map(acc => `
+                <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3.5 py-2.5">
                     <div>
                         <span class="font-extrabold text-white">${escapeHtml(acc.employeeName)}</span>
-                        <span class="text-slate-400 font-mono mr-2">(${escapeHtml(acc.username)})</span>
+                        <span class="text-slate-400 font-mono mr-2" dir="ltr">(${escapeHtml(acc.username)})</span>
                     </div>
-                    <div class="flex items-center gap-3">
+                    <div class="flex items-center gap-2">
                         <span class="px-2 py-0.5 rounded bg-slate-800 text-sky-300 font-bold">${escapeHtml(acc.role)}</span>
-                        <span class="text-slate-400">••••••••</span>
-                        ${acc.username !== currentSession.username ? `<button onclick="removeAccount('${escapeHtml(acc.username)}')" class="text-rose-400 hover:text-rose-300 font-bold cursor-pointer">حذف</button>` : ''}
+                        <span class="px-2 py-0.5 rounded ${acc.mustChangePassword ? 'bg-amber-950 text-amber-300' : 'bg-emerald-950 text-emerald-300'}">${acc.mustChangePassword ? 'بانتظار تغيير كلمة المرور' : 'الحساب مفعّل'}</span>
                     </div>
                 </div>
             `).join('');
         }
 
-        function addOrUpdateAccount() {
+        async function addOrUpdateAccount() {
             if (!isSupervisor()) return;
-            showToast('إنشاء حسابات الموظفين سيتم عبر وظيفة خادمية آمنة في المرحلة التالية؛ لم يتم تفعيلها بعد.', 'info');
+            const employeeId = Number(document.getElementById('new-acc-employee').value);
+            const email = document.getElementById('new-acc-email').value.trim().toLowerCase();
+            const temporaryPassword = document.getElementById('new-acc-password').value;
+            if (!employeeId || !employees.some(e => Number(e.id) === employeeId)) {
+                showToast('اختر موظفاً صحيحاً أولاً.', 'warning'); return;
+            }
+            if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+                showToast('أدخل بريداً إلكترونياً صحيحاً.', 'warning'); return;
+            }
+            if (temporaryPassword.length < 8) {
+                showToast('كلمة المرور المؤقتة يجب ألا تقل عن 8 أحرف.', 'warning'); return;
+            }
+            if (!window.supabaseClient?.functions) {
+                showToast('خدمة إنشاء الحسابات غير متاحة حالياً. حدّث الصفحة وحاول مجدداً.', 'warning'); return;
+            }
+            const button = document.getElementById('create-account-button');
+            button.disabled = true;
+            button.textContent = 'جارٍ إنشاء الحساب...';
+            try {
+                const { data, error } = await window.supabaseClient.functions.invoke('admin-create-user', {
+                    body: { email, employee_id: employeeId, temporary_password: temporaryPassword }
+                });
+                if (error || !data?.ok) {
+                    const message = data?.error || error?.message || 'تعذر إنشاء الحساب.';
+                    showToast(message, 'warning');
+                    return;
+                }
+                const { data: profiles, error: refreshError } = await window.supabaseClient
+                    .from('profiles')
+                    .select('id,email,full_name,role,employee_id,must_change_password')
+                    .order('email', { ascending: true });
+                if (refreshError) throw refreshError;
+                accounts = (profiles || []).map(p => ({
+                    username:p.email, employeeName:p.full_name || p.email, role:p.role,
+                    employeeId:p.employee_id, mustChangePassword:!!p.must_change_password
+                }));
+                document.getElementById('new-acc-password').value = '';
+                populateAccountEmployeeOptions();
+                renderAccountsList();
+                showToast(`تم إنشاء حساب ${data.employee_name} وربطه بنجاح.`, 'success');
+                addAuditEntry('إنشاء حساب موظف', data.employee_name, `إنشاء حساب دخول بدور ${data.role}`);
+            } catch (error) {
+                console.error('Account creation error:', error);
+                showToast(error?.message || 'حدث خطأ أثناء تحديث قائمة الحسابات.', 'warning');
+            } finally {
+                button.disabled = false;
+                button.textContent = 'إنشاء حساب الموظف';
+            }
         }
 
         function removeAccount(username) {
@@ -3164,7 +3274,7 @@
                     if (Array.isArray(payload.schedule.notifications)) notifications = payload.schedule.notifications;
                 }
                 leaveRequests = Array.isArray(payload.leaveRequests) ? payload.leaveRequests : [];
-                accounts = Array.isArray(payload.profiles) ? payload.profiles.map(p => ({username:p.email,employeeName:p.full_name || p.email,role:p.role,employeeId:p.employee_id})) : [];
+                accounts = Array.isArray(payload.profiles) ? payload.profiles.map(p => ({username:p.email,employeeName:p.full_name || p.email,role:p.role,employeeId:p.employee_id,mustChangePassword:!!p.must_change_password})) : [];
                 syncTargetInputsFromState();
                 updateFilterCountLabel();
                 if (currentSession) {
