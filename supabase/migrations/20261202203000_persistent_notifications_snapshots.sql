@@ -1,3 +1,7 @@
+-- Keep the break history actor's display name for audit/reporting.
+alter table public.employee_break_sessions
+    add column if not exists ended_by_name text;
+
 -- Persistent user notifications and schedule snapshots for Shift Scheduler Preview
 -- Run once in the preview Supabase project.
 
