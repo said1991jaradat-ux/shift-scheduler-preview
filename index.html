@@ -2004,7 +2004,7 @@
             const defB = Math.max(0, parseInt(document.getElementById('min-hour-B').value, 10) || 0);
             const defC = Math.max(0, parseInt(document.getElementById('min-hour-C').value, 10) || 0);
             weekDays.forEach(d => {
-                hourlyRequiredTargets[d.dayIndex] = Array.from({ length: 24 }, (_, h) => h < 8 ? defA : (h < 16 ? defB : defC));
+                hourlyRequiredTargets[d.dayIndex] = Array.from({ length: 24 }, (_, h) => h === 0 ? 5 : (h < 8 ? defA : (h < 16 ? defB : defC)));
             });
             addAuditEntry('تحديث الاحتياج بالساعة', `A:${defA} / B:${defB} / C:${defC}`, 'تعديل الحدود الافتراضية');
             renderActiveView();
@@ -2222,6 +2222,27 @@
             if (window.lucide) lucide.createIcons();
         }
 
+        function getEmployeeStartHour(emp, dayIndex = null) {
+            const days = dayIndex === null ? weekDays.map(d => d.dayIndex) : [dayIndex];
+            let earliest = 99;
+            days.forEach(day => {
+                const slots = emp.hourly?.[day] || [];
+                const first = slots.findIndex(value => value !== null && value !== undefined && value !== false && value !== '');
+                if (first >= 0) earliest = Math.min(earliest, first);
+            });
+            if (earliest === 99) {
+                const fallback = Number(emp.startSlot);
+                return Number.isFinite(fallback) ? fallback : 99;
+            }
+            return earliest;
+        }
+        function compareEmployeesByStartTime(a, b, dayIndex = null) {
+            const startDiff = getEmployeeStartHour(a, dayIndex) - getEmployeeStartHour(b, dayIndex);
+            if (startDiff !== 0) return startDiff;
+            const shiftOrder = { A: 0, B: 1, C: 2 };
+            return (shiftOrder[a.shift] ?? 9) - (shiftOrder[b.shift] ?? 9) || Number(a.id) - Number(b.id);
+        }
+
         function getShiftCellBg(shiftCode) {
             if (shiftCode === 'A') return 'shift-a-cell';
             if (shiftCode === 'B') return 'shift-b-cell';
@@ -2285,17 +2306,7 @@
                         }
                         return (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length > 0;
                     })
-                    .sort((a, b) => {
-                        const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
-                        const priorityDiff = priority(a.name) - priority(b.name);
-                        if (priorityDiff !== 0) return priorityDiff;
-                        const idxA = orderedNames.indexOf(a.name);
-                        const idxB = orderedNames.indexOf(b.name);
-                        if (idxA !== -1 && idxB !== -1) return idxA - idxB;
-                        if (idxA !== -1) return -1;
-                        if (idxB !== -1) return 1;
-                        return Number(a.id) - Number(b.id);
-                    });
+                    .sort((a, b) => compareEmployeesByStartTime(a, b, activeDayIndex));
 
                 const offNamesSet = new Set(daySpec ? daySpec.off : []);
                 employees.forEach(emp => {
@@ -2596,10 +2607,7 @@
             thead.innerHTML = headHTML;
 
             const tbody = document.getElementById('weekly-tbody');
-            const orderedEmployees = employees.slice().sort((a, b) => {
-                const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
-                return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
-            });
+            const orderedEmployees = employees.slice().sort((a, b) => compareEmployeesByStartTime(a, b));
             tbody.innerHTML = orderedEmployees.map(emp => {
                 let workDays = 0;
                 let weekHours = 0;
@@ -2713,10 +2721,7 @@
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-slate-800/70">
-                            ${employees.slice().sort((a, b) => {
-                                const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
-                                return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
-                            }).map(emp => `<tr>
+                            ${employees.slice().sort((a, b) => compareEmployeesByStartTime(a, b)).map(emp => `<tr>
                                 <td class="p-2 font-mono text-slate-400">${escapeHtml(emp.empCode || '')}</td>
                                 <td class="p-2 font-extrabold text-white">${escapeHtml(emp.name)}</td>
                                 <td class="p-2">${escapeHtml(emp.role)}</td>
@@ -2799,8 +2804,39 @@
                     </div>
                 `;
             } else if (activeHubTab === 'analytics') {
+                const weeklyHours = employees.reduce((sum, emp) => sum + weekDays.reduce((daySum, d) => daySum + (emp.hourly?.[d.dayIndex] || []).filter(v => v !== null && v !== undefined).length, 0), 0);
+                const pendingLeaveCount = leaveRequests.filter(req => ['pending','قيد الانتظار','Pending'].includes(String(req.status || req.state || '').toLowerCase())).length;
+                const shortageHours = weekDays.reduce((sum, d) => sum + Array.from({ length: 24 }, (_, h) => Math.max(0, (Number(hourlyRequiredTargets[d.dayIndex]?.[h]) || 0) - getHourStaffCount(d.dayIndex, h))).filter(n => n > 0).length, 0);
+                const employeePerformanceRows = employees.slice().sort((a,b) => compareEmployeesByStartTime(a,b)).map(emp => {
+                    const hours = weekDays.reduce((sum,d) => sum + (emp.hourly?.[d.dayIndex] || []).filter(v => v !== null && v !== undefined).length, 0);
+                    const empBreaks = breakHistory.filter(row => Number(row.employeeId) === Number(emp.id));
+                    const completed = empBreaks.filter(row => row.endedAt);
+                    const avgBreak = completed.length ? Math.round(completed.reduce((sum,row) => sum + (new Date(row.endedAt)-new Date(row.startedAt))/60000, 0) / completed.length) : 0;
+                    return `<tr><td class="p-2 font-extrabold text-white">${escapeHtml(emp.name)}</td><td class="p-2 font-mono">Shift ${escapeHtml(emp.shift || '—')}</td><td class="p-2 font-mono text-sky-300">${hours}</td><td class="p-2 font-mono text-amber-300">${empBreaks.length}</td><td class="p-2 font-mono">${avgBreak ? avgBreak + ' د' : '—'}</td><td class="p-2">${Number(emp.lateMins) > 0 ? Number(emp.lateMins) + ' د' : '—'}</td></tr>`;
+                }).join('');
                 box.innerHTML = `<div class="space-y-3">
+                    <div class="grid grid-cols-2 xl:grid-cols-5 gap-2">
+                        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3"><div class="text-xs text-slate-400">إجمالي الموظفين</div><div class="text-2xl font-black text-white">${employees.length}</div></div>
+                        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3"><div class="text-xs text-slate-400">ساعات الجدول الأسبوعية</div><div class="text-2xl font-black text-sky-300">${weeklyHours}</div></div>
+                        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3"><div class="text-xs text-slate-400">في استراحة الآن</div><div class="text-2xl font-black text-amber-300">${employees.filter(emp => emp.onBreak).length}</div></div>
+                        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3"><div class="text-xs text-slate-400">طلبات إجازة معلقة</div><div class="text-2xl font-black text-amber-300">${pendingLeaveCount}</div></div>
+                        <div class="rounded-xl bg-slate-950 border border-slate-800 p-3"><div class="text-xs text-slate-400">ساعات بها نقص تغطية</div><div class="text-2xl font-black text-rose-300">${shortageHours}</div></div>
+                    </div>
+                    <div class="rounded-2xl border border-slate-800 bg-slate-950 p-3 space-y-2">
+                        <div class="font-black text-white">ملخص أداء الموظفين — الجدول الحالي</div>
+                        <div class="text-[10px] text-slate-500">الساعات محسوبة من جدول الأسبوع الحالي، والبريكات من السجل المحفوظ. التأخير يعرض القيمة المسجلة في ملف الموظف.</div>
+                        <div class="overflow-x-auto max-h-80"><table class="w-full text-right border-collapse">
+                            <thead class="text-slate-400 border-b border-slate-800 sticky top-0 bg-slate-950"><tr><th class="p-2">الموظف</th><th class="p-2">الشفت</th><th class="p-2">ساعات الأسبوع</th><th class="p-2">عدد البريكات</th><th class="p-2">متوسط البريك</th><th class="p-2">التأخير المسجل</th></tr></thead>
+                            <tbody class="divide-y divide-slate-800/70">${employeePerformanceRows}</tbody>
+                        </table></div>
+                    </div>
                     <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <div class="font-black text-white">سجل التدقيق الإداري والتشغيلي</div>
+                        <div class="text-xs text-slate-400">آخر ${auditLogs.length} عملية مسجلة — محفوظة سحابياً</div>
+                    </div>
+                    <button onclick="exportAuditLogs()" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold">تصدير CSV</button>
+                    </div>
                         <div>
                             <div class="font-black text-white">سجل التدقيق الإداري والتشغيلي</div>
                             <div class="text-xs text-slate-400">آخر ${auditLogs.length} عملية مسجلة — محفوظة سحابياً</div>
@@ -4017,6 +4053,7 @@
                 // اعتماد احتياج المناوبة الليلية: موظفان لكل ساعة من 16:00 حتى 23:00.
                 weekDays.forEach(day => {
                     if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
+                    hourlyRequiredTargets[day.dayIndex][0] = 5;
                     for (let hour = 16; hour < 24; hour++) hourlyRequiredTargets[day.dayIndex][hour] = 2;
                 });
                 if (["Supervisor", "Team Leader"].includes(profile.role)) {
