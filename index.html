@@ -3492,6 +3492,8 @@
                     updateNotifBadge();
                     renderDayTabs();
                     renderActiveView();
+                    const hubModal = document.getElementById('wfm-hub-modal');
+                    if (hubModal && !hubModal.classList.contains('hidden') && isManager()) renderWfmHubContent();
                 }
                 updateSyncIndicator('saved');
             } finally {
