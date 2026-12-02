@@ -325,6 +325,8 @@
         <!-- Main Dashboard Container -->
         <main class="flex-grow w-full mx-auto px-2 sm:px-3 py-3 space-y-3">
 
+            <section id="employee-break-panel" class="hidden rounded-2xl border border-slate-700 bg-slate-900/90 p-4 no-print"></section>
+
             <div id="role-permission-banner" class="rounded-2xl bg-slate-900/90 border border-slate-800 px-4 py-2 text-xs flex flex-wrap items-center justify-between gap-2 no-print">
                 <div class="flex items-center gap-2 text-slate-300">
                     <i data-lucide="info" class="w-4 h-4 text-sky-400 shrink-0"></i>
@@ -2104,8 +2106,50 @@
             renderActiveView();
         }
 
+        function renderEmployeeBreakPanel() {
+            const panel = document.getElementById('employee-break-panel');
+            if (!panel || !currentSession || currentSession.role !== 'Agent') {
+                if (panel) panel.classList.add('hidden');
+                return;
+            }
+            const emp = employees.find(e => Number(e.id) === Number(currentSession.employeeId));
+            if (!emp) { panel.classList.add('hidden'); return; }
+            panel.classList.remove('hidden');
+            const active = !!emp.onBreak;
+            const started = emp.breakStartedAt ? new Date(emp.breakStartedAt).getTime() : 0;
+            const elapsed = started ? Math.max(0, Math.floor((Date.now() - started) / 1000)) : 0;
+            const remaining = Math.max(0, 1800 - elapsed);
+            const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
+            const ss = String(remaining % 60).padStart(2, '0');
+            const exceeded = active && elapsed >= 1800;
+            panel.innerHTML = `
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <div class="font-black text-white text-base">حالتي التشغيلية</div>
+                        <div class="text-xs mt-1 ${active ? (exceeded ? 'text-rose-300' : 'text-amber-300') : 'text-emerald-300'}">${active ? (exceeded ? 'انتهت مدة الاستراحة — ما زلت في الاستراحة' : 'أنت في استراحة') : 'أنت متاح لاستقبال الاتصالات'}</div>
+                        ${active ? `<div class="font-mono text-2xl font-black mt-2 ${exceeded ? 'text-rose-300' : 'text-amber-300'}">${exceeded ? '+' + String(Math.floor((elapsed-1800)/60)).padStart(2,'0') + ':' + String((elapsed-1800)%60).padStart(2,'0') : mm + ':' + ss}</div><div class="text-[11px] text-slate-400"> ${exceeded ? 'الوقت المتجاوز' : 'الوقت المتبقي من 30 دقيقة'} </div>` : ''}
+                    </div>
+                    <button onclick="${active ? 'endOwnBreak()' : 'startOwnBreak()'}" class="px-5 py-3 rounded-xl font-extrabold text-sm ${active ? 'bg-emerald-600 hover:bg-emerald-500 text-white' : 'bg-amber-500 hover:bg-amber-400 text-slate-950'}">${active ? 'إنهاء الاستراحة والعودة متاح' : 'بدء استراحة (30 دقيقة)'}</button>
+                </div>
+                <p class="text-[11px] text-slate-400 mt-3">لن تعود حالتك إلى «متاح» تلقائيًا عند انتهاء المؤقت؛ يجب إنهاء الاستراحة بنفسك أو بواسطة المشرف.</p>
+            `;
+        }
+
+        async function startOwnBreak() {
+            const result = await window.supabaseStartBreak?.(currentSession.employeeId);
+            if (!result?.ok) { showToast(result?.message || 'تعذر بدء الاستراحة.', 'warning'); return; }
+            showToast('بدأت الاستراحة لمدة 30 دقيقة.', 'success');
+        }
+
+        async function endOwnBreak() {
+            const result = await window.supabaseEndBreak?.(currentSession.employeeId, false);
+            if (!result?.ok) { showToast(result?.message || 'تعذر إنهاء الاستراحة.', 'warning'); return; }
+            showToast('تم إنهاء الاستراحة والعودة إلى حالة متاح.', 'success');
+        }
+
         function renderActiveView() {
             if (!currentSession) return;
+            renderEmployeeBreakPanel();
             updatePendingLeavesBadge();
             updateNotifBadge();
             updateAuditSummaryBar();
@@ -2719,17 +2763,17 @@
             if (window.lucide) lucide.createIcons();
         }
 
-        function toggleEmployeeBreak(empId) {
-            const emp = employees.find(e => e.id === empId);
+        async function toggleEmployeeBreak(empId) {
+            const emp = employees.find(e => Number(e.id) === Number(empId));
             if (!emp) return;
-            const maxB = Number(wfmConfig.maxConcurrentBreaks) || 3;
-            const curBreaks = employees.filter(e => e.onBreak).length;
-            if (!emp.onBreak && curBreaks >= maxB) {
-                showToast(`تم بلوغ الحد الأقصى للاستراحات المتزامنة (${maxB}).`, 'warning');
+            if (emp.onBreak) {
+                const result = await window.supabaseEndBreak?.(empId, true);
+                if (!result?.ok) { showToast(result?.message || 'تعذر إنهاء الاستراحة.', 'warning'); return; }
+                addAuditEntry('عودة من استراحة', emp.name, 'بواسطة المشرف/قائد الفريق');
+            } else {
+                showToast('يبدأ الموظف استراحته من حسابه الشخصي حتى يتم تسجيل صاحب الطلب بدقة.', 'info');
                 return;
             }
-            emp.onBreak = !emp.onBreak;
-            addAuditEntry(emp.onBreak ? 'خروج استراحة' : 'عودة من استراحة', emp.name, 'إدارة الاستراحات');
             renderWfmHubContent();
             renderActiveView();
         }
@@ -3499,6 +3543,7 @@
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_state" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "leave_requests" }, () => queueRealtimeRefresh())
+                .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => queueRealtimeRefresh())
                 .subscribe((status) => {
                     if (status === "SUBSCRIBED") {
                         const label = document.getElementById("sync-text");
@@ -3537,6 +3582,23 @@
                 ...(row.employee_data || {}),
                 id: row.id
             }));
+
+            const breakResult = await supabase
+                .from("employee_break_sessions")
+                .select("id,employee_id,started_at,ended_at,ended_by,ended_by_role")
+                .is("ended_at", null)
+                .order("started_at", { ascending: false });
+            if (breakResult.error) throw breakResult.error;
+            const activeBreaks = new Map();
+            (breakResult.data || []).forEach(row => {
+                if (!activeBreaks.has(Number(row.employee_id))) activeBreaks.set(Number(row.employee_id), row);
+            });
+            employees.forEach(emp => {
+                const session = activeBreaks.get(Number(emp.id));
+                emp.onBreak = !!session;
+                emp.breakStartedAt = session?.started_at || null;
+                emp.breakSessionId = session?.id || null;
+            });
 
             let schedule = null;
             if (profile.role === "Supervisor" || profile.role === "Team Leader") {
@@ -3652,6 +3714,37 @@
             return { ok: true, message: "" };
         };
 
+        window.supabaseStartBreak = async (employeeId) => {
+            const session = window.getSupabaseSession();
+            if (!session || Number(session.employeeId) !== Number(employeeId)) return { ok:false, message:"يمكن للموظف بدء استراحته من حسابه فقط." };
+            const { data: active, error: activeError } = await supabase.from("employee_break_sessions")
+                .select("id").eq("employee_id", employeeId).is("ended_at", null).limit(1);
+            if (activeError) return { ok:false, message:"تعذر التحقق من حالة الاستراحة." };
+            if (active?.length) return { ok:false, message:"أنت بالفعل في استراحة." };
+            const { error } = await supabase.from("employee_break_sessions").insert({ employee_id:Number(employeeId) });
+            if (error) { console.error("Break start failed:", error); return { ok:false, message:"تعذر حفظ بدء الاستراحة. تحقق من إعدادات قاعدة البيانات." }; }
+            await loadUserData(activeProfile);
+            return { ok:true };
+        };
+
+        window.supabaseEndBreak = async (employeeId, byManager = false) => {
+            const session = window.getSupabaseSession();
+            if (!session) return { ok:false, message:"انتهت الجلسة." };
+            if (!byManager && Number(session.employeeId) !== Number(employeeId)) return { ok:false, message:"لا يمكنك إنهاء استراحة موظف آخر." };
+            if (byManager && !["Supervisor","Team Leader"].includes(session.role)) return { ok:false, message:"هذه العملية للمشرف وقائد الفريق فقط." };
+            const { data: active, error: findError } = await supabase.from("employee_break_sessions")
+                .select("id").eq("employee_id", Number(employeeId)).is("ended_at", null)
+                .order("started_at", { ascending:false }).limit(1).maybeSingle();
+            if (findError) return { ok:false, message:"تعذر العثور على الاستراحة النشطة." };
+            if (!active) return { ok:false, message:"لا توجد استراحة نشطة لهذا الموظف." };
+            const { error } = await supabase.from("employee_break_sessions").update({
+                ended_at:new Date().toISOString(), ended_by:session.userId, ended_by_role:session.role
+            }).eq("id", active.id);
+            if (error) { console.error("Break end failed:", error); return { ok:false, message:"تعذر إنهاء الاستراحة." }; }
+            await loadUserData(activeProfile);
+            return { ok:true };
+        };
+
         window.supabaseLogout = async () => {
             await supabase.auth.signOut();
             activeUserId = null;
@@ -3732,6 +3825,10 @@
                 if (error.code === "42501") showLoginError("رفضت قاعدة البيانات الحفظ بسبب الصلاحيات (RLS).");
             }
         };
+
+        setInterval(() => {
+            if (window.getSupabaseSession?.()?.role === "Agent") window.renderEmployeeBreakPanel?.();
+        }, 1000);
 
         window.addEventListener("load", async () => {
             const { data, error } = await supabase.auth.getSession();
