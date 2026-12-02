@@ -40,12 +40,21 @@ Deno.serve(async (req) => {
       auth: { persistSession: false, autoRefreshToken: false },
     });
 
-    const { data: callerProfile, error: profileError } = await admin
-      .from("profiles").select("role").eq("id", userData.user.id).maybeSingle();
-    if (profileError || callerProfile?.role !== "Supervisor") {
-      return json({ error: "هذه العملية متاحة للمشرف فقط." }, 403);
-    }
+  const { data: callerProfile, error: profileError } = await callerClient
+  .from("profiles")
+  .select("role")
+  .eq("id", userData.user.id)
+  .maybeSingle();
 
+if (profileError) {
+  console.error("Profile lookup failed:", profileError);
+  return json({ error: "تعذر التحقق من صلاحيات الحساب." }, 500);
+}
+
+if (callerProfile?.role !== "Supervisor") {
+  console.error("Unauthorized role:", callerProfile?.role);
+  return json({ error: "هذه العملية متاحة للمشرف فقط." }, 403);
+}
     const body = await req.json();
     const email = String(body.email || "").trim().toLowerCase();
     const employeeId = Number(body.employee_id);
