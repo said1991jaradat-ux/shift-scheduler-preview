@@ -3019,14 +3019,15 @@
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="px-2 py-0.5 rounded bg-slate-800 text-sky-300 font-bold">${escapeHtml(acc.role)}</span>
                         <span class="px-2 py-0.5 rounded ${acc.mustChangePassword ? 'bg-amber-950 text-amber-300' : 'bg-emerald-950 text-emerald-300'}">${acc.mustChangePassword ? 'بانتظار تغيير كلمة المرور' : 'الحساب مفعّل'}</span>
-                        <button onclick="resetEmployeePassword(${Number(acc.employeeId)}, '${escapeHtml(acc.employeeName).replace(/'/g, '&#39;')}')" class="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 border border-amber-500/30 font-bold hover:bg-amber-600/30">إعادة تعيين كلمة المرور</button>
+                        <button onclick="resetEmployeePassword(${Number(acc.employeeId)})" class="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 border border-amber-500/30 font-bold hover:bg-amber-600/30">إعادة تعيين كلمة المرور</button>
                     </div>
                 </div>
             `).join('');
         }
 
-        async function resetEmployeePassword(employeeId, employeeName) {
+        async function resetEmployeePassword(employeeId) {
             if (!isSupervisor()) return;
+            const employeeName = accounts.find(a => Number(a.employeeId) === Number(employeeId))?.employeeName || ('الموظف ' + employeeId);
             const password = document.getElementById('new-acc-password').value;
             if (password.length < 8) {
                 showToast('أدخل كلمة المرور المؤقتة في الحقل أعلاه (8 أحرف على الأقل).', 'warning');
