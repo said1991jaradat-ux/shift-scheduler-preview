@@ -3916,22 +3916,26 @@
                 }
             }
 
+            let userNotifications;
             const notificationResult = await supabase.from("user_notifications")
                 .select("id,title,message,created_at,read_at")
                 .order("created_at", { ascending: false }).limit(100);
-            if (notificationResult.error) throw notificationResult.error;
-            const userNotifications = (notificationResult.data || []).map(row => ({
-                id: row.id, title: row.title, message: row.message,
-                targetRole: "PERSONAL", read: !!row.read_at, createdAt: row.created_at
-            }));
+            if (notificationResult.error) {
+                console.warn("Persistent notifications are not installed yet; local notifications remain available:", notificationResult.error.message);
+            } else {
+                userNotifications = (notificationResult.data || []).map(row => ({
+                    id: row.id, title: row.title, message: row.message,
+                    targetRole: "PERSONAL", read: !!row.read_at, createdAt: row.created_at
+                }));
+            }
 
-            let persistentSnapshots = [];
+            let persistentSnapshots;
             if (profile.role === "Supervisor" || profile.role === "Team Leader") {
                 const snapshotResult = await supabase.from("schedule_snapshots")
                     .select("id,label,created_by_name,created_at,snapshot_data")
                     .order("created_at", { ascending: false }).limit(20);
                 if (snapshotResult.error) {
-                    console.warn("Persistent snapshots could not be loaded:", snapshotResult.error.message);
+                    console.warn("Persistent snapshots are not installed yet; local snapshots remain available:", snapshotResult.error.message);
                 } else {
                     persistentSnapshots = (snapshotResult.data || []).map(row => ({
                         id: row.id, label: row.label, by: row.created_by_name,
