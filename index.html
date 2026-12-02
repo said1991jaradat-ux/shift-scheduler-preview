@@ -1256,8 +1256,12 @@
             if (auditLogs.length > 250) auditLogs = auditLogs.slice(0, 250);
             try { localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(auditLogs)); } catch (e) {}
             updateAuditSummaryBar();
-            // Keep the cloud audit trail in step with every manager action, even when its caller does not explicitly save.
-            if (isManager() && ! _applyingRemoteCloudState && typeof window.saveStateToCloud === 'function') window.saveStateToCloud();
+            // Persist each event as an independent immutable row; legacy schedule_state remains a compatibility copy.
+            if (!_applyingRemoteCloudState && typeof window.persistAuditEntry === 'function') {
+                window.persistAuditEntry(action, target, reason || 'تحديث تشغيلي', activeDayIndex)
+                    .catch(error => console.error('Audit persistence failed:', error));
+            }
+            if (isManager() && !_applyingRemoteCloudState && typeof window.saveStateToCloud === 'function') window.saveStateToCloud();
         }
 
         function filterAuditRows(query) {
@@ -3513,6 +3517,7 @@
                         return { ...emp, hourly: { ...exactDefaults, ...savedHourly } };
                     });
                 }
+                if (Array.isArray(payload.auditLogs)) auditLogs = payload.auditLogs;
                 if (payload.schedule) {
                     dailySupervisors = { ...dailySupervisors, ...normalizeDayMapArrays(payload.schedule.daily_supervisors || {}, 24) };
                     hourlyRequiredTargets = { ...hourlyRequiredTargets, ...normalizeDayMapArrays(payload.schedule.hourly_required_targets || {}, 24) };
@@ -3578,6 +3583,16 @@
         const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_rg7h3-3KERjQXR8u_pB4yQ_CuvhWKh8";
         const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
         window.supabaseClient = supabase;
+        window.persistAuditEntry = async (action, target, reason, dayIndex) => {
+            const { data, error } = await supabase.rpc("append_audit_log", {
+                p_action: String(action || "").slice(0, 200),
+                p_target: String(target || "").slice(0, 500),
+                p_reason: String(reason || "").slice(0, 1000),
+                p_day_index: Number.isInteger(Number(dayIndex)) ? Number(dayIndex) : null
+            });
+            if (error) throw error;
+            return data;
+        };
 
         let activeUserId = null;
         let bootstrapInProgress = false;
@@ -3733,6 +3748,26 @@
                 schedule = scheduleResult.data;
             }
 
+            let persistentAuditLogs = null;
+            if (profile.role === "Supervisor" || profile.role === "Team Leader") {
+                const auditResult = await supabase.from("audit_logs")
+                    .select("id,actor_name,actor_role,action,target,reason,day_index,created_at")
+                    .order("created_at", { ascending: false }).limit(200);
+                if (auditResult.error) {
+                    console.warn("Persistent audit table is not installed yet:", auditResult.error.message);
+                } else {
+                    persistentAuditLogs = (auditResult.data || []).map(row => ({
+                        id: row.id,
+                        actor: (row.actor_name || "مستخدم") + " (" + (row.actor_role || "") + ")",
+                        action: row.action,
+                        target: row.target,
+                        reason: row.reason,
+                        dayIndex: row.day_index,
+                        timestamp: row.created_at
+                    }));
+                }
+            }
+
             const leaveResult = await supabase
                 .from("leave_requests")
                 .select("request_id,request_data")
@@ -3753,7 +3788,7 @@
                 profiles = profileResult.data || [];
             }
 
-            window.applySupabaseState({ employees, schedule, leaveRequests, profiles });
+            window.applySupabaseState({ employees, schedule, leaveRequests, profiles, auditLogs: persistentAuditLogs || undefined });
             return employees;
         }
 
