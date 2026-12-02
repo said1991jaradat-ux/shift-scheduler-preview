@@ -1253,9 +1253,35 @@
                 dayIndex: activeDayIndex,
                 timestamp: new Date().toISOString()
             });
-            if (auditLogs.length > 150) auditLogs = auditLogs.slice(0, 150);
+            if (auditLogs.length > 250) auditLogs = auditLogs.slice(0, 250);
             try { localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(auditLogs)); } catch (e) {}
             updateAuditSummaryBar();
+            // Keep the cloud audit trail in step with every manager action, even when its caller does not explicitly save.
+            if (isManager() && ! _applyingRemoteCloudState && typeof window.saveStateToCloud === 'function') window.saveStateToCloud();
+        }
+
+        function filterAuditRows(query) {
+            const term = String(query || '').trim().toLocaleLowerCase();
+            document.querySelectorAll('#audit-log-table tbody tr[data-audit-search]').forEach(row => {
+                row.classList.toggle('hidden', term && !row.dataset.auditSearch.includes(term));
+            });
+        }
+
+        function exportAuditLogs() {
+            if (!isManager()) return;
+            const rows = [['الوقت','المستخدم','الإجراء','العنصر','السبب']];
+            auditLogs.forEach(a => rows.push([
+                new Date(a.timestamp).toLocaleString('ar-EG'), a.actor || '', a.action || '', a.target || '', a.reason || ''
+            ]));
+            const csv = '\uFEFF' + rows.map(row => row.map(value => '"' + String(value).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+            const url = URL.createObjectURL(new Blob([csv], { type:'text/csv;charset=utf-8;' }));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = 'shift-scheduler-audit-' + new Date().toISOString().slice(0,10) + '.csv';
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
         }
 
         function addNotification(title, message, targetRole = 'ALL') {
@@ -1368,8 +1394,12 @@
             }
         }
 
-        function logoutSession() {
-            if (window.supabaseLogout) window.supabaseLogout();
+        async function logoutSession() {
+            if (isManager()) {
+                addAuditEntry('تسجيل خروج', currentSession.employeeName, 'إنهاء جلسة المستخدم');
+                if (typeof window.supabaseSaveState === 'function') await window.supabaseSaveState();
+            }
+            if (window.supabaseLogout) await window.supabaseLogout();
         }
 
         function openChangePasswordModal() {
@@ -2727,15 +2757,22 @@
                     </div>
                 `;
             } else if (activeHubTab === 'analytics') {
-                box.innerHTML = `<div class="space-y-2">
-                    <div class="font-black text-white">سجل التعديلات الإدارية والتشغيلية (Audit Log)</div>
-                    <div class="overflow-x-auto rounded-2xl border border-slate-800 max-h-80">
-                        <table class="w-full text-right border-collapse">
+                box.innerHTML = `<div class="space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <div class="font-black text-white">سجل التدقيق الإداري والتشغيلي</div>
+                            <div class="text-xs text-slate-400">آخر ${auditLogs.length} عملية مسجلة — محفوظة سحابياً</div>
+                        </div>
+                        <button onclick="exportAuditLogs()" class="px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-extrabold">تصدير CSV</button>
+                    </div>
+                    <input type="search" oninput="filterAuditRows(this.value)" placeholder="ابحث بالمستخدم أو الإجراء أو الموظف..." class="w-full bg-slate-900 border border-slate-700 rounded-xl px-3 py-2 text-white text-sm">
+                    <div class="overflow-x-auto rounded-2xl border border-slate-800 max-h-96">
+                        <table id="audit-log-table" class="w-full text-right border-collapse">
                             <thead class="bg-slate-950 text-slate-300 border-b border-slate-800 sticky top-0">
                                 <tr><th class="p-2.5">الوقت</th><th class="p-2.5">المستخدم</th><th class="p-2.5">الإجراء</th><th class="p-2.5">العنصر</th><th class="p-2.5">السبب</th></tr>
                             </thead>
                             <tbody class="divide-y divide-slate-800/70">
-                                ${auditLogs.map(a => `<tr>
+                                ${auditLogs.map(a => `<tr data-audit-search="${escapeHtml([a.actor,a.action,a.target,a.reason].join(' ').toLocaleLowerCase())}">
                                     <td class="p-2 font-mono text-slate-400">${escapeHtml(new Date(a.timestamp).toLocaleString('ar-EG'))}</td>
                                     <td class="p-2 font-bold text-sky-300">${escapeHtml(a.actor)}</td>
                                     <td class="p-2 font-extrabold text-white">${escapeHtml(a.action)}</td>
@@ -3051,6 +3088,7 @@
                 const account = accounts.find(a => Number(a.employeeId) === Number(employeeId));
                 if (account) account.mustChangePassword = true;
                 renderAccountsList();
+                addAuditEntry('إعادة تعيين كلمة المرور', employeeName, 'إجراء إداري بواسطة المشرف');
                 showToast(`تم تعيين كلمة مرور مؤقتة لحساب ${employeeName}. يجب تغييرها عند الدخول التالي.`, 'success');
             } catch (error) {
                 console.error('Password reset failed:', error);
@@ -3757,6 +3795,7 @@
                 });
                 activeUserId = profile.id;
                 startRealtimeSync(profile);
+                if (["Supervisor", "Team Leader"].includes(profile.role)) addAuditEntry('تسجيل دخول', profile.full_name || ownEmployee.name || profile.email, 'دخول ناجح إلى النظام');
                 document.getElementById("login-error-box")?.classList.add("hidden");
                 document.getElementById("login-password-input").value = "";
                 return true;
@@ -3921,7 +3960,7 @@
                     daily_supervisors: state.dailySupervisors,
                     hourly_required_targets: state.hourlyRequiredTargets,
                     wfm_config: state.wfmConfig,
-                    audit_logs: state.auditLogs.slice(0, 60),
+                    audit_logs: state.auditLogs.slice(0, 200),
                     notifications: state.notifications.slice(0, 40),
                     updated_at: new Date().toISOString()
                 }, { onConflict: "id" });
