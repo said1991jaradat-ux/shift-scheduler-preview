@@ -2660,7 +2660,7 @@
             const [yr, mo] = (picker.value || '2026-12').split('-').map(Number);
             const daysInMonth = new Date(yr, mo, 0).getDate();
 
-            grid.innerHTML = employees.slice(0, 16).map(emp => {
+            grid.innerHTML = employees.slice().sort((a, b) => compareEmployeesByStartTime(a, b)).slice(0, 16).map(emp => {
                 let monthHours = 0;
                 let monthWorkDays = 0;
                 for (let day = 1; day <= daysInMonth; day++) {
