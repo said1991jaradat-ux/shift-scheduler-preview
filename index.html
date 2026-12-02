@@ -3589,7 +3589,7 @@
                 .select("id,employee_id,started_at,ended_at,ended_by,ended_by_role")
                 .is("ended_at", null)
                 .order("started_at", { ascending: false });
-            if (breakResult.error) throw breakResult.error;
+            if (breakResult.error) console.warn("Break table is not ready yet; schedule loading continues:", breakResult.error.message);
             const activeBreaks = new Map();
             (breakResult.data || []).forEach(row => {
                 if (!activeBreaks.has(Number(row.employee_id))) activeBreaks.set(Number(row.employee_id), row);
