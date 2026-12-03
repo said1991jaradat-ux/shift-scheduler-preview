@@ -3745,6 +3745,9 @@
         let realtimeRetryTimer = null;
         let realtimeRetryDelay = 3000;
         let activeProfile = null;
+        let realtimePollTimer = null;
+        let realtimePollInProgress = false;
+        let lastRemoteStateFingerprint = null;
 
         function setRealtimeStatus(state, message) {
             const badge = document.getElementById("realtime-status");
@@ -3782,6 +3785,7 @@
                 realtimeChannel = null;
                 supabase.removeChannel(oldChannel);
             }
+            if (realtimePollTimer) { clearInterval(realtimePollTimer); realtimePollTimer = null; }
             setRealtimeStatus("waiting", "جاري الاتصال بالمزامنة...");
             const channel = supabase.channel("shift-scheduler-live-" + profile.id + "-" + Date.now())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
@@ -3810,7 +3814,24 @@
                     setRealtimeStatus("waiting", "جاري الاتصال بالمزامنة...");
                 }
             });
+
+            // احتياط تلقائي: فحص التغييرات كل 4 ثوانٍ حتى لو تعطلت أحداث Realtime.
+            realtimePollTimer = setInterval(async () => {
+                if (!activeProfile || !activeUserId || document.visibilityState === "hidden" || realtimePollInProgress) return;
+                realtimePollInProgress = true;
+                try {
+                    await loadUserData(activeProfile);
+                } catch (error) {
+                    console.warn("Automatic sync check failed:", error);
+                } finally {
+                    realtimePollInProgress = false;
+                }
+            }, 4000);
         }
+
+        document.addEventListener("visibilitychange", () => {
+            if (document.visibilityState === "visible" && activeProfile && activeUserId) queueRealtimeRefresh();
+        });
 
         window.addEventListener("online", () => {
             if (activeProfile && activeUserId) startRealtimeSync(activeProfile);
@@ -4020,7 +4041,15 @@
                 profiles = profileResult.data || [];
             }
 
-            window.applySupabaseState({ employees, schedule, leaveRequests, profiles, auditLogs: persistentAuditLogs || undefined, breakHistory: persistentBreakHistory, notifications: userNotifications, scheduleSnapshots: persistentSnapshots });
+            const remoteFingerprint = JSON.stringify({
+                employees, schedule, leaveRequests, profiles,
+                auditLogs: persistentAuditLogs, breakHistory: persistentBreakHistory,
+                notifications: userNotifications, scheduleSnapshots: persistentSnapshots
+            });
+            if (remoteFingerprint !== lastRemoteStateFingerprint) {
+                lastRemoteStateFingerprint = remoteFingerprint;
+                window.applySupabaseState({ employees, schedule, leaveRequests, profiles, auditLogs: persistentAuditLogs || undefined, breakHistory: persistentBreakHistory, notifications: userNotifications, scheduleSnapshots: persistentSnapshots });
+            }
             return employees;
         }
 
@@ -4184,6 +4213,9 @@
             await supabase.auth.signOut();
             activeUserId = null;
             activeProfile = null;
+            lastRemoteStateFingerprint = null;
+            realtimePollInProgress = false;
+            if (realtimePollTimer) { clearInterval(realtimePollTimer); realtimePollTimer = null; }
             if (realtimeRetryTimer) { clearTimeout(realtimeRetryTimer); realtimeRetryTimer = null; }
             if (realtimeChannel) { await supabase.removeChannel(realtimeChannel); realtimeChannel = null; }
             if (realtimeRefreshTimer) { clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer = null; }
