@@ -2281,7 +2281,9 @@
                             const hay = `${emp.name} ${emp.empCode || ''} ${emp.skill || ''} ${emp.role || ''}`.toLowerCase();
                             if (!hay.includes(searchQuery)) return false;
                         }
-                        return (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length > 0;
+                        // Show the complete employee roster to Agents as well as managers.
+                        // Employees without assigned hours remain visible with an empty/off-day row.
+                        return true;
                     })
                     .sort((a, b) => compareEmployeesByStartTime(a, b, activeDayIndex));
 
