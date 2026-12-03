@@ -207,6 +207,18 @@
                             <span id="session-role-badge" class="px-2 py-0.5 rounded-lg text-xs font-extrabold"></span>
                         </div>
                         <p id="session-scope-desc" class="text-[11px] text-slate-400"></p>
+
+                        <div class="mt-1 flex flex-wrap items-center gap-2 text-[11px]">
+                            <span class="inline-flex items-center gap-1.5 rounded-lg border border-sky-500/30 bg-sky-950/50 px-2 py-1 font-bold text-sky-200">
+                                <i data-lucide="calendar-days" class="h-3.5 w-3.5"></i>
+                                <span id="live-palestine-date">—</span>
+                            </span>
+                            <span class="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/30 bg-emerald-950/50 px-2 py-1 font-mono font-black text-emerald-200" dir="ltr">
+                                <i data-lucide="clock-3" class="h-3.5 w-3.5"></i>
+                                <span id="live-palestine-time">--:--:--</span>
+                            </span>
+                            <span id="live-attendance-summary" class="inline-flex items-center gap-1 rounded-lg border border-slate-600 bg-slate-900 px-2 py-1 font-bold text-slate-300">المداومون الآن: —</span>
+                        </div>
                     </div>
                 </div>
 
@@ -2302,6 +2314,7 @@
                         class="${nameBg} ${canEditEmp ? 'cursor-pointer' : ''} py-1 px-1 border-r border-slate-300 font-extrabold">
                         <div class="flex flex-col items-center gap-0.5">
                             <span>${escapeHtml(emp.name)}</span>
+                            <span id="employee-live-status-${emp.id}" class="hidden inline-flex items-center gap-1 rounded-md bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> مداوم الآن حسب الجدول</span>
                             ${emp.onBreak ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap"><i data-lucide="coffee" class="w-3 h-3"></i> في استراحة <span id="hourly-break-timer-${emp.id}" data-break-start="${escapeHtml(emp.breakStartedAt || '')}" class="font-mono">${emp.breakStartedAt ? '...' : ''}</span></span>` : ''}
                         </div>
                     </td>`;
@@ -4478,6 +4491,51 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }
         };
 
+        // Clock and scheduled attendance indicator use Palestine local time.
+        function getPalestineClockParts() {
+            const parts = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Hebron', hour: '2-digit', minute: '2-digit',
+                second: '2-digit', weekday: 'short', hourCycle: 'h23'
+            }).formatToParts(new Date());
+            const value = key => parts.find(part => part.type === key)?.value || '';
+            const weekdayMap = { Sun:0, Mon:1, Tue:2, Wed:3, Thu:4, Fri:5, Sat:6 };
+            return {
+                hour: Number(value('hour')),
+                dayIndex: weekdayMap[value('weekday')],
+                dateText: new Intl.DateTimeFormat('ar-PS', {
+                    timeZone: 'Asia/Hebron', weekday: 'long',
+                    year: 'numeric', month: 'long', day: 'numeric'
+                }).format(new Date())
+            };
+        }
+
+        function updateLiveClockAndAttendance() {
+            const now = getPalestineClockParts();
+            const dateNode = document.getElementById('live-palestine-date');
+            const timeNode = document.getElementById('live-palestine-time');
+            const summaryNode = document.getElementById('live-attendance-summary');
+            if (dateNode) dateNode.textContent = now.dateText;
+            if (timeNode) timeNode.textContent = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Hebron', hour: '2-digit', minute: '2-digit',
+                second: '2-digit', hourCycle: 'h23'
+            }).format(new Date());
+
+            const isTodayView = Number(activeDayIndex) === now.dayIndex;
+            const scheduledNow = employees.filter(emp =>
+                Boolean((emp.hourly?.[now.dayIndex] || [])[now.hour])
+            );
+            if (summaryNode) summaryNode.textContent = isTodayView
+                ? 'المداومون الآن حسب الجدول: ' + scheduledNow.length
+                : 'المداومون الآن: اختر عرض اليوم';
+
+            employees.forEach(emp => {
+                const badge = document.getElementById('employee-live-status-' + emp.id);
+                if (!badge) return;
+                const isScheduled = isTodayView && Boolean((emp.hourly?.[now.dayIndex] || [])[now.hour]);
+                badge.classList.toggle('hidden', !isScheduled);
+            });
+        }
+
         function updateEmployeeBreakCountdown() {
             const node = document.getElementById("employee-break-countdown");
             if (!node) return;
@@ -4519,6 +4577,9 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 }
             });
         }
+
+        updateLiveClockAndAttendance();
+        setInterval(updateLiveClockAndAttendance, 1000);
 
         setInterval(() => {
             updateEmployeeBreakCountdown();
