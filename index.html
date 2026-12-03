@@ -4541,11 +4541,17 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             const value = key => parts.find(part => part.type === key)?.value || '';
             const weekdayMap = { Sun:0, Mon:1, Tue:2, Wed:3, Thu:4, Fri:5, Sat:6 };
             const hour = Number(value('hour'));
+            const calendarDayIndex = weekdayMap[value('weekday')];
+            // A schedule day runs from 08:00 until 07:59 the following morning.
+            // After midnight, attendance still belongs to the previous schedule day.
+            const scheduleDayIndex = hour < 8
+                ? (calendarDayIndex + 6) % 7
+                : calendarDayIndex;
             return {
                 hour,
-                // Schedule columns start at 08:00 and continue past midnight.
                 hourIndex: (hour + 16) % 24,
-                dayIndex: weekdayMap[value('weekday')],
+                dayIndex: scheduleDayIndex,
+                calendarDayIndex,
                 dateText: new Intl.DateTimeFormat('ar-PS', {
                     timeZone: 'Asia/Hebron', weekday: 'long',
                     year: 'numeric', month: 'long', day: 'numeric'
