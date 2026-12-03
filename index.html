@@ -3931,7 +3931,8 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
         async function refreshBreakSessionsOnly() {
             if (!activeProfile || !activeUserId) return;
             const cooldownStart = new Date(Date.now() - 16 * 60 * 60 * 1000).toISOString();
-            const result = await supabase.from("employee_break_sessions")
+            const isManagerProfile = ["Supervisor", "Team Leader"].includes(activeProfile.role);
+            const result = await supabase.from(isManagerProfile ? "employee_break_sessions" : "employee_break_status_public")
                 .select("id,employee_id,started_at,ended_at")
                 .order("started_at", { ascending: true });
             if (result.error) { console.warn("Break-only refresh failed:", result.error); return; }
