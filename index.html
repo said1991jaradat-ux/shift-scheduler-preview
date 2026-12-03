@@ -1921,13 +1921,18 @@
 
         function applyDefaultHourlyTargets() {
             if (!isManager()) return;
-            const defA = Math.max(0, parseInt(document.getElementById('min-hour-A').value, 10) || 0);
-            const defB = Math.max(0, parseInt(document.getElementById('min-hour-B').value, 10) || 0);
-            const defC = Math.max(0, parseInt(document.getElementById('min-hour-C').value, 10) || 0);
-            weekDays.forEach(d => {
-                hourlyRequiredTargets[d.dayIndex] = Array.from({ length: 24 }, (_, h) => h === 0 ? 5 : (h < 8 ? defA : (h < 16 ? defB : 2)));
+            const values = { A: Math.max(0, parseInt(document.getElementById('min-hour-A').value, 10) || 0),
+                B: Math.max(0, parseInt(document.getElementById('min-hour-B').value, 10) || 0),
+                C: Math.max(0, parseInt(document.getElementById('min-hour-C').value, 10) || 0) };
+            ['A','B','C'].forEach(code => {
+                if (!canManageShift(code)) return;
+                const start = code === 'A' ? 0 : (code === 'B' ? 8 : 16);
+                weekDays.forEach(day => {
+                    if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
+                    for (let h = start; h < start + 8; h++) hourlyRequiredTargets[day.dayIndex][h] = h === 0 ? 5 : values[code];
+                });
             });
-            addAuditEntry('تحديث الاحتياج بالساعة', `A:${defA} / B:${defB} / C:${defC}`, 'تعديل الحدود الافتراضية');
+            addAuditEntry('تحديث الاحتياج بالساعة', `A:${values.A} / B:${values.B} / C:${values.C}`, 'تعديل الحدود المسموحة حسب الشفت');
             renderActiveView();
             saveStateToCloud();
         }
@@ -2289,7 +2294,8 @@
                 const utilPct = Math.min(100, Math.round((totalHrs / 8) * 100));
                 const isRecalled = Boolean(emp.recalledOff && emp.recalledOff[activeDayIndex]);
                 const nameBg = isRecalled ? 'bg-red-600 text-white' : (emp.highlighted ? 'sup-row-style' : 'bg-white text-slate-900');
-                const empClickAttr = canEdit ? `onclick="openEditEmployeeModal(${emp.id})"` : '';
+                const canEditEmp = canEdit && canManageEmployee(emp);
+                const empClickAttr = canEditEmp ? `onclick="openEditEmployeeModal(${emp.id})"` : '';
 
                 bodyHTML += `<tr class="border-b border-slate-300 hover:bg-slate-50">
                     <td ${empClickAttr} title="${escapeHtml(emp.name)} | ${escapeHtml(emp.skill || '')} | ${escapeHtml(emp.empCode || '')}"
@@ -2302,9 +2308,9 @@
 
                 dayHours.forEach((shiftVal, hIdx) => {
                     const cellClass = shiftVal ? (isRecalled ? 'recalled-off-cell' : getShiftCellBg(emp.shift)) : 'bg-white text-transparent';
-                    const cellClickAttr = canEdit ? `onclick="toggleEmployeeHour(${emp.id}, ${hIdx})"` : '';
+                    const cellClickAttr = canEditEmp ? `onclick="toggleEmployeeHour(${emp.id}, ${hIdx})"` : '';
                     bodyHTML += `<td ${cellClickAttr} title="${escapeHtml(emp.name)} - ${escapeHtml(hourSlots[hIdx])}"
-                        class="hour-cell ${canEdit ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal ? escapeHtml(emp.name) : ''}</td>`;
+                        class="hour-cell ${canEditEmp ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal ? escapeHtml(emp.name) : ''}</td>`;
                 });
 
                 bodyHTML += `<td class="${isRecalled ? 'bg-red-100 text-red-900' : 'bg-white text-slate-900'} py-1 border-l border-slate-300 font-extrabold">${totalHrs}</td>
@@ -2598,7 +2604,7 @@
 
                 const approvedTargetHours = workDays * (Number(emp.duration) || 8);
                 const commitPct = approvedTargetHours > 0 ? Math.min(100, Math.round((weekHours / approvedTargetHours) * 100)) : 100;
-                const rowClickAttr = canEdit ? `onclick="openEditEmployeeModal(${emp.id})"` : '';
+                const rowClickAttr = canEdit && canManageEmployee(emp) ? `onclick="openEditEmployeeModal(${emp.id})"` : '';
 
                 return `<tr class="hover:bg-slate-800/30">
                     <td ${rowClickAttr} class="bg-slate-900 px-3 py-2 text-right border-l border-slate-800 ${canEdit ? 'cursor-pointer hover:text-sky-400' : ''}">
@@ -2869,7 +2875,7 @@
 
         async function toggleEmployeeBreak(empId) {
             const emp = employees.find(e => Number(e.id) === Number(empId));
-            if (!emp) return;
+            if (!emp || !canManageEmployee(emp)) { showToast('لا تملك صلاحية إدارة استراحة موظف من شفت آخر.', 'warning'); return; }
             if (emp.onBreak) {
                 const result = await window.supabaseEndBreak?.(empId, true);
                 if (!result?.ok) { showToast(result?.message || 'تعذر إنهاء الاستراحة.', 'warning'); return; }
@@ -2883,12 +2889,16 @@
         }
 
         function saveWfmForecastAndApply(recommended) {
+            if (!(currentSession?.role === 'Supervisor' && Number(currentSession.employeeId) === 19)) {
+                showToast('إعدادات WFM العامة متاحة للمشرف العام فقط.', 'warning'); return;
+            }
             wfmConfig.callVolume = parseInt(document.getElementById('wfm-calls-inp').value, 10) || 420;
             wfmConfig.ahtSec = parseInt(document.getElementById('wfm-aht-inp').value, 10) || 240;
             wfmConfig.occupancyPct = parseInt(document.getElementById('wfm-occ-inp').value, 10) || 85;
             wfmConfig.shrinkagePct = parseInt(document.getElementById('wfm-shrink-inp').value, 10) || 18;
             const perHour = Math.max(1, Math.min(35, Math.ceil(recommended / 8)));
-            hourlyRequiredTargets[activeDayIndex] = Array.from({ length: 24 }, (_, h) => h === 0 ? 5 : (h >= 16 ? 2 : perHour));
+            if (!hourlyRequiredTargets[activeDayIndex]) hourlyRequiredTargets[activeDayIndex] = new Array(24).fill(0);
+            hourlyRequiredTargets[activeDayIndex] = hourlyRequiredTargets[activeDayIndex].map((v,h) => h === 0 ? 5 : (h >= 16 ? 2 : (h < 16 ? perHour : v)));
             addAuditEntry('تحديث توقع الاحتياج', `موصى به: ${recommended} (${perHour}/ساعة)`, 'توقع حجم الاتصالات');
             saveStateToCloud();
             renderActiveView();
@@ -2955,6 +2965,8 @@
 
         function openAddEmployeeModal() {
             if (!isManager()) return;
+            const defaultShift = ['A','B','C'].find(canManageShift);
+            if (!defaultShift) return;
             document.getElementById('emp-modal-title').innerHTML = `<i data-lucide="user-plus" class="w-5 h-5 text-sky-400"></i><span>إضافة موظف جديد</span>`;
             document.getElementById('edit-emp-id').value = '';
             document.getElementById('emp-name-input').value = '';
@@ -2963,8 +2975,9 @@
             document.getElementById('emp-skill-input').value = 'Technical Support';
             document.getElementById('emp-status-input').value = 'نشط';
             document.getElementById('emp-leave-bal-input').value = '14 / 10';
-            document.getElementById('emp-shift-input').value = 'A';
-            document.getElementById('emp-start-hour').value = '0';
+            document.getElementById('emp-shift-input').value = defaultShift;
+            document.getElementById('emp-shift-input').disabled = !canManageShift('A') || !canManageShift('B') || !canManageShift('C');
+            document.getElementById('emp-start-hour').value = defaultShift === 'A' ? '0' : (defaultShift === 'B' ? '8' : '16');
             document.getElementById('emp-duration-hours').value = '8';
             document.getElementById('emp-audit-reason-input').value = 'إضافة موظف جديد للجدول';
             document.getElementById('delete-emp-btn').classList.add('hidden');
@@ -2986,6 +2999,7 @@
             document.getElementById('emp-status-input').value = emp.status || 'نشط';
             document.getElementById('emp-leave-bal-input').value = emp.leaveBalance || '14 / 10';
             document.getElementById('emp-shift-input').value = emp.shift;
+            document.getElementById('emp-shift-input').disabled = !canManageShift('A') || !canManageShift('B') || !canManageShift('C');
             document.getElementById('emp-start-hour').value = emp.startSlot;
             document.getElementById('emp-duration-hours').value = emp.duration;
             document.getElementById('emp-audit-reason-input').value = '';
