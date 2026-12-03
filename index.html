@@ -2240,8 +2240,11 @@
             let headHTML = `<tr class="tbl-header-bg text-white font-extrabold border-b border-slate-400">
                 <th class="tbl-header-bg py-2 text-center border-r border-slate-400/60 w-[95px] sm:w-[115px]">${escapeHtml(dayObj.en)} ${escapeHtml(dayObj.ar)}</th>`;
 
+            const liveClock = getPalestineClockParts();
+            const showLiveHour = Number(activeDayIndex) === liveClock.dayIndex;
             compactHourSlots.forEach((slot, idx) => {
-                headHTML += `<th title="${escapeHtml(hourSlots[idx])}" class="py-2 border-r border-slate-400/50 font-mono text-[8px] xl:text-[9px]">${escapeHtml(slot)}</th>`;
+                const isCurrentHour = showLiveHour && idx === liveClock.hour;
+                headHTML += `<th title="${escapeHtml(hourSlots[idx])}" class="py-2 border-r border-slate-400/50 font-mono text-[8px] xl:text-[9px] ${isCurrentHour ? 'bg-amber-300 text-slate-950 ring-2 ring-inset ring-amber-500' : ''}">${escapeHtml(slot)}${isCurrentHour ? '<div class="text-[8px] font-black">الآن</div>' : ''}</th>`;`;
             });
 
             headHTML += `<th class="tbl-header-bg py-2 border-l border-slate-400/60 w-[52px] sm:w-[60px]">ساعات اليوم</th>
@@ -2258,7 +2261,7 @@
                 sups.forEach((supName, hIdx) => {
                     const clickAttr = canEdit ? `onclick="cycleSupervisor(${hIdx})"` : '';
                     bodyHTML += `<td ${clickAttr} title="${canEdit ? 'اضغط لتغيير المشرف في ' + escapeHtml(hourSlots[hIdx]) : escapeHtml(supName)}"
-                        class="hour-cell ${canEdit ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300">${escapeHtml(supName)}</td>`;
+                        class="hour-cell ${showLiveHour && hIdx === liveClock.hour ? 'bg-amber-200 text-slate-950 ring-2 ring-inset ring-amber-500 font-black' : ''} ${canEdit ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300">${escapeHtml(supName)}</td>`;
                 });
                 bodyHTML += `<td class="sup-row-style py-1 border-l border-slate-300 font-bold">24 س</td>
                 <td class="sup-row-style py-1 border-l border-slate-300 font-bold">100%</td></tr>`;
@@ -2323,7 +2326,7 @@
                     const cellClass = shiftVal ? (isRecalled ? 'recalled-off-cell' : getShiftCellBg(emp.shift)) : 'bg-white text-transparent';
                     const cellClickAttr = canEditEmp ? `onclick="toggleEmployeeHour(${emp.id}, ${hIdx})"` : '';
                     bodyHTML += `<td ${cellClickAttr} title="${escapeHtml(emp.name)} - ${escapeHtml(hourSlots[hIdx])}"
-                        class="hour-cell ${canEditEmp ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal ? escapeHtml(emp.name) : ''}</td>`;
+                        class="hour-cell ${showLiveHour && hIdx === liveClock.hour ? 'ring-2 ring-inset ring-amber-500 ' + (shiftVal ? 'bg-emerald-200 text-emerald-950 font-black' : 'bg-amber-50') : ''} ${canEditEmp ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal ? escapeHtml(emp.name) : ''}</td>`;
                 });
 
                 bodyHTML += `<td class="${isRecalled ? 'bg-red-100 text-red-900' : 'bg-white text-slate-900'} py-1 border-l border-slate-300 font-extrabold">${totalHrs}</td>
@@ -2359,7 +2362,7 @@
                 const req = targets[h];
                 const isShort = count < req;
                 if (isShort) shortageSum += (req - count);
-                footHTML += `<td class="py-1.5 border-r border-slate-300 font-extrabold ${isShort ? 'bg-red-600 text-white' : ''}">${count}</td>`;
+                footHTML += `<td class="py-1.5 border-r border-slate-300 font-extrabold ${showLiveHour && h === liveClock.hour ? 'bg-amber-300 text-slate-950 ring-2 ring-inset ring-amber-500 text-sm' : ''} ${isShort ? 'bg-red-600 text-white' : ''}">${count}${showLiveHour && h === liveClock.hour ? '<div class="text-[8px]">الآن</div>' : ''}</td>`;
             }
 
             const overallCovPct = grandTargetHours > 0 ? Math.min(100, Math.round((grandTotalHours / grandTargetHours) * 100)) : 100;
@@ -4502,6 +4505,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             return {
                 hour: Number(value('hour')),
                 dayIndex: weekdayMap[value('weekday')],
+                hour: Number(value('hour')),
                 dateText: new Intl.DateTimeFormat('ar-PS', {
                     timeZone: 'Asia/Hebron', weekday: 'long',
                     year: 'numeric', month: 'long', day: 'numeric'
@@ -4525,7 +4529,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 Boolean((emp.hourly?.[now.dayIndex] || [])[now.hour])
             );
             if (summaryNode) summaryNode.textContent = isTodayView
-                ? 'المداومون الآن حسب الجدول: ' + scheduledNow.length
+                ? 'المداومون في الساعة ' + String(now.hour).padStart(2, '0') + ':00: ' + scheduledNow.length
                 : 'المداومون الآن: اختر عرض اليوم';
 
             employees.forEach(emp => {
