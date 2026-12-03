@@ -3799,7 +3799,7 @@
             const cooldownStart = new Date(Date.now() - 16 * 60 * 60 * 1000).toISOString();
             const result = await supabase.from("employee_break_sessions")
                 .select("id,employee_id,started_at,ended_at")
-                .gte("started_at", cooldownStart)
+                .or(`ended_at.gte.${cooldownStart},ended_at.is.null`)
                 .order("started_at", { ascending: false });
             if (result.error) { console.warn("Break-only refresh failed:", result.error); return; }
             const recent = new Map();
@@ -3809,7 +3809,7 @@
                 emp.onBreak = !!(row && !row.ended_at);
                 emp.breakStartedAt = emp.onBreak ? row.started_at : null;
                 emp.breakSessionId = emp.onBreak ? row.id : null;
-                emp.breakUsedAt = row?.started_at || null;
+                emp.breakUsedAt = row?.ended_at || row?.started_at || null;
             });
             if (currentSession?.role === "Agent") renderEmployeeBreakPanel();
             if (currentSession && viewMode === "HOURLY") renderActiveView();
@@ -3886,7 +3886,7 @@
             const breakResult = await supabase
                 .from("employee_break_sessions")
                 .select("id,employee_id,started_at,ended_at,ended_by,ended_by_role")
-                .gte("started_at", breakCooldownStart)
+                .or(`ended_at.gte.${breakCooldownStart},ended_at.is.null`)
                 .order("started_at", { ascending: false });
             if (breakResult.error) console.warn("Break table is not ready yet; schedule loading continues:", breakResult.error.message);
             const recentBreaks = new Map();
@@ -3898,7 +3898,7 @@
                 emp.onBreak = !!(session && !session.ended_at);
                 emp.breakStartedAt = emp.onBreak ? session.started_at : null;
                 emp.breakSessionId = emp.onBreak ? session.id : null;
-                emp.breakUsedAt = session?.started_at || null;
+                emp.breakUsedAt = session?.ended_at || session?.started_at || null;
             });
 
             let schedule = null;
@@ -4173,15 +4173,15 @@
             if (emp.onBreak) return { ok:false, message:"أنت بالفعل في استراحة." };
             const cooldownStart = new Date(Date.now() - 16 * 60 * 60 * 1000).toISOString();
             const { data: recentBreak, error: recentBreakError } = await supabase.from("employee_break_sessions")
-                .select("id,started_at")
+                .select("id,started_at,ended_at")
                 .eq("employee_id", Number(employeeId))
-                .gte("started_at", cooldownStart)
+                .or(`ended_at.gte.${cooldownStart},ended_at.is.null`)
                 .order("started_at", { ascending: false })
                 .limit(1)
                 .maybeSingle();
             if (recentBreakError) return { ok:false, message:"تعذر التحقق من استحقاق الاستراحة." };
             if (recentBreak) {
-                emp.breakUsedAt = recentBreak.started_at;
+                emp.breakUsedAt = recentBreak.ended_at || recentBreak.started_at;
                 renderEmployeeBreakPanel();
                 return { ok:false, message:"يمكنك أخذ استراحة واحدة فقط خلال 16 ساعة. لم يمر 16 ساعة على استراحتك السابقة." };
             }
