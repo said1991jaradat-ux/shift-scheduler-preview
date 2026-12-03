@@ -42,7 +42,7 @@ Deno.serve(async (req) => {
 
   const { data: callerProfile, error: profileError } = await callerClient
   .from("profiles")
-  .select("role")
+  .select("role,employee_id")
   .eq("id", userData.user.id)
   .maybeSingle();
 
@@ -55,6 +55,16 @@ if (callerProfile?.role !== "Supervisor") {
   console.error("Unauthorized role:", callerProfile?.role);
   return json({ error: "هذه العملية متاحة للمشرف فقط." }, 403);
 }
+
+    const canCallerManageShift = async (shiftCode: string) => {
+      const { data, error } = await callerClient.rpc("can_manage_shift", { p_shift: shiftCode });
+      if (error) {
+        console.error("Shift permission lookup failed:", error);
+        throw new Error("تعذر التحقق من صلاحية الشفت.");
+      }
+      return data === true;
+    };
+
     const body = await req.json();
 
     if (body.action === "reset_password") {
@@ -73,6 +83,12 @@ if (callerProfile?.role !== "Supervisor") {
         return json({ error: "تعذر العثور على حساب الموظف." }, 500);
       }
       if (!targetProfile) return json({ error: "لا يوجد حساب مرتبط بهذا الموظف." }, 404);
+      const { data: targetEmployee, error: targetEmployeeError } = await admin.from("employees")
+        .select("id,employee_data").eq("id", employeeId).maybeSingle();
+      if (targetEmployeeError || !targetEmployee) return json({ error: "تعذر التحقق من شفت الموظف." }, 500);
+      if (!(await canCallerManageShift(String(targetEmployee.employee_data?.shift || "")))) {
+        return json({ error: "لا تملك صلاحية إدارة حساب موظف من هذا الشفت." }, 403);
+      }
 
       const { error: passwordError } = await admin.auth.admin.updateUserById(targetProfile.id, { password });
       if (passwordError) {
@@ -90,6 +106,9 @@ if (callerProfile?.role !== "Supervisor") {
     }
 
     if (body.bulk === true) {
+      if (Number(callerProfile.employee_id) !== 19) {
+        return json({ error: "إنشاء الحسابات الجماعي متاح للمشرف العام فقط." }, 403);
+      }
       const approvedEmails: Record<number, string> = {
         38: "ahmed.amer@mada.ps", 20: "ashraf.daraghmeh@mada.ps",
         33: "ayham.alia@mada.ps", 15: "basil.midani@mada.ps",
@@ -235,6 +254,9 @@ if (!employee) {
   console.error("Employee not found for ID:", employeeId);
   return json({ error: "لم يتم العثور على الموظف بالرقم: " + employeeId }, 404);
 }
+    if (!(await canCallerManageShift(String(employee.employee_data?.shift || "")))) {
+      return json({ error: "لا تملك صلاحية إنشاء حساب لموظف من هذا الشفت." }, 403);
+    }
 
     const employeeRole = String(employee.employee_data?.role || "Agent");
     if (!["Supervisor", "Team Leader", "Agent"].includes(employeeRole)) {
