@@ -2242,8 +2242,9 @@
 
             const liveClock = getPalestineClockParts();
             const showLiveHour = Number(activeDayIndex) === liveClock.dayIndex;
+            const liveHourIndex = liveClock.hourIndex;
             compactHourSlots.forEach((slot, idx) => {
-                const isCurrentHour = showLiveHour && idx === liveClock.hour;
+                const isCurrentHour = showLiveHour && idx === liveHourIndex;
                 headHTML += `<th title="${escapeHtml(hourSlots[idx])}" class="py-2 border-r border-slate-400/50 font-mono text-[8px] xl:text-[9px] ${isCurrentHour ? 'bg-amber-300 text-slate-950 ring-2 ring-inset ring-amber-500' : ''}">${escapeHtml(slot)}${isCurrentHour ? '<div class="text-[8px] font-black">الآن</div>' : ''}</th>`;
             });
 
@@ -2261,7 +2262,7 @@
                 sups.forEach((supName, hIdx) => {
                     const clickAttr = canEdit ? `onclick="cycleSupervisor(${hIdx})"` : '';
                     bodyHTML += `<td ${clickAttr} title="${canEdit ? 'اضغط لتغيير المشرف في ' + escapeHtml(hourSlots[hIdx]) : escapeHtml(supName)}"
-                        class="hour-cell ${showLiveHour && hIdx === liveClock.hour ? 'bg-amber-200 text-slate-950 ring-2 ring-inset ring-amber-500 font-black' : ''} ${canEdit ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300">${escapeHtml(supName)}</td>`;
+                        class="hour-cell ${showLiveHour && hIdx === liveHourIndex ? 'bg-amber-200 text-slate-950 ring-2 ring-inset ring-amber-500 font-black' : ''} ${canEdit ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300">${escapeHtml(supName)}</td>`;
                 });
                 bodyHTML += `<td class="sup-row-style py-1 border-l border-slate-300 font-bold">24 س</td>
                 <td class="sup-row-style py-1 border-l border-slate-300 font-bold">100%</td></tr>`;
@@ -2326,7 +2327,7 @@
                     const cellClass = shiftVal ? (isRecalled ? 'recalled-off-cell' : getShiftCellBg(emp.shift)) : 'bg-white text-transparent';
                     const cellClickAttr = canEditEmp ? `onclick="toggleEmployeeHour(${emp.id}, ${hIdx})"` : '';
                     bodyHTML += `<td ${cellClickAttr} title="${escapeHtml(emp.name)} - ${escapeHtml(hourSlots[hIdx])}"
-                        class="hour-cell ${showLiveHour && hIdx === liveClock.hour ? 'ring-2 ring-inset ring-amber-500 ' + (shiftVal ? 'bg-emerald-200 text-emerald-950 font-black' : 'bg-amber-50') : ''} ${canEditEmp ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal ? escapeHtml(emp.name) : ''}</td>`;
+                        class="hour-cell ${showLiveHour && hIdx === liveHourIndex ? 'ring-2 ring-inset ring-amber-500 ' + (shiftVal ? 'bg-emerald-200 text-emerald-950 font-black' : 'bg-amber-50') : ''} ${canEditEmp ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal ? escapeHtml(emp.name) : ''}</td>`;
                 });
 
                 bodyHTML += `<td class="${isRecalled ? 'bg-red-100 text-red-900' : 'bg-white text-slate-900'} py-1 border-l border-slate-300 font-extrabold">${totalHrs}</td>
@@ -2362,7 +2363,7 @@
                 const req = targets[h];
                 const isShort = count < req;
                 if (isShort) shortageSum += (req - count);
-                footHTML += `<td class="py-1.5 border-r border-slate-300 font-extrabold ${showLiveHour && h === liveClock.hour ? 'bg-amber-300 text-slate-950 ring-2 ring-inset ring-amber-500 text-sm' : ''} ${isShort ? 'bg-red-600 text-white' : ''}">${count}${showLiveHour && h === liveClock.hour ? '<div class="text-[8px]">الآن</div>' : ''}</td>`;
+                footHTML += `<td class="py-1.5 border-r border-slate-300 font-extrabold ${showLiveHour && h === liveHourIndex ? 'bg-amber-300 text-slate-950 ring-2 ring-inset ring-amber-500 text-sm' : ''} ${isShort ? 'bg-red-600 text-white' : ''}">${count}${showLiveHour && h === liveHourIndex ? '<div class="text-[8px]">الآن</div>' : ''}</td>`;
             }
 
             const overallCovPct = grandTargetHours > 0 ? Math.min(100, Math.round((grandTotalHours / grandTargetHours) * 100)) : 100;
@@ -4502,10 +4503,12 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }).formatToParts(new Date());
             const value = key => parts.find(part => part.type === key)?.value || '';
             const weekdayMap = { Sun:0, Mon:1, Tue:2, Wed:3, Thu:4, Fri:5, Sat:6 };
+            const hour = Number(value('hour'));
             return {
-                hour: Number(value('hour')),
+                hour,
+                // Schedule columns start at 08:00 and continue past midnight.
+                hourIndex: (hour + 16) % 24,
                 dayIndex: weekdayMap[value('weekday')],
-                hour: Number(value('hour')),
                 dateText: new Intl.DateTimeFormat('ar-PS', {
                     timeZone: 'Asia/Hebron', weekday: 'long',
                     year: 'numeric', month: 'long', day: 'numeric'
@@ -4528,7 +4531,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
 
             const isTodayView = Number(activeDayIndex) === now.dayIndex;
             const scheduledNow = employees.filter(emp =>
-                Boolean((emp.hourly?.[now.dayIndex] || [])[now.hour])
+                Boolean((emp.hourly?.[now.dayIndex] || [])[now.hourIndex])
             );
             if (summaryNode) summaryNode.textContent = isTodayView
                 ? 'المداومون في الساعة ' + String(now.hour).padStart(2, '0') + ':00: ' + scheduledNow.length
@@ -4537,7 +4540,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             employees.forEach(emp => {
                 const badge = document.getElementById('employee-live-status-' + emp.id);
                 if (!badge) return;
-                const isScheduled = isTodayView && Boolean((emp.hourly?.[now.dayIndex] || [])[now.hour]);
+                const isScheduled = isTodayView && Boolean((emp.hourly?.[now.dayIndex] || [])[now.hourIndex]);
                 badge.classList.toggle('hidden', !isScheduled);
             });
         }
