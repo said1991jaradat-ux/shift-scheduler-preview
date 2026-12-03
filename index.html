@@ -3796,16 +3796,36 @@
         });
 
         function summarizeBreakRows(rows) {
-            const byEmployee = new Map();
+            const grouped = new Map();
             (rows || []).forEach(row => {
                 const employeeId = Number(row.employee_id);
-                const item = byEmployee.get(employeeId) || { usedSeconds: 0, latestEndedAt: null, activeRow: null };
-                if (!row.ended_at) {
-                    if (!item.activeRow) item.activeRow = row;
-                } else {
-                    const duration = Math.max(0, Math.floor((new Date(row.ended_at).getTime() - new Date(row.started_at).getTime()) / 1000));
-                    item.usedSeconds += duration;
-                    if (!item.latestEndedAt || new Date(row.ended_at).getTime() > new Date(item.latestEndedAt).getTime()) item.latestEndedAt = row.ended_at;
+                if (!grouped.has(employeeId)) grouped.set(employeeId, []);
+                grouped.get(employeeId).push(row);
+            });
+            const byEmployee = new Map();
+            grouped.forEach((sessions, employeeId) => {
+                sessions.sort((a, b) => new Date(a.started_at).getTime() - new Date(b.started_at).getTime());
+                const item = { usedSeconds: 0, latestEndedAt: null, activeRow: null };
+                sessions.forEach(row => {
+                    if (!row.ended_at) {
+                        item.activeRow = row;
+                        return;
+                    }
+                    const started = new Date(row.started_at).getTime();
+                    const ended = new Date(row.ended_at).getTime();
+                    if (item.usedSeconds >= 1800 && item.latestEndedAt &&
+                        started >= new Date(item.latestEndedAt).getTime() + 16 * 60 * 60 * 1000) {
+                        item.usedSeconds = 0;
+                        item.latestEndedAt = null;
+                    }
+                    item.usedSeconds += Math.max(0, Math.floor((ended - started) / 1000));
+                    item.latestEndedAt = row.ended_at;
+                    if (item.usedSeconds >= 1800) item.usedSeconds = 1800;
+                });
+                if (item.usedSeconds >= 1800 && item.latestEndedAt &&
+                    Date.now() - new Date(item.latestEndedAt).getTime() >= 16 * 60 * 60 * 1000) {
+                    item.usedSeconds = 0;
+                    item.latestEndedAt = null;
                 }
                 byEmployee.set(employeeId, item);
             });
@@ -3818,8 +3838,7 @@
             const cooldownStart = new Date(Date.now() - 16 * 60 * 60 * 1000).toISOString();
             const result = await supabase.from("employee_break_sessions")
                 .select("id,employee_id,started_at,ended_at")
-                .or(`ended_at.gte.${cooldownStart},ended_at.is.null`)
-                .order("started_at", { ascending: false });
+                .order("started_at", { ascending: true });
             if (result.error) { console.warn("Break-only refresh failed:", result.error); return; }
             const recent = summarizeBreakRows(result.data || []);
             employees.forEach(emp => {
@@ -3906,8 +3925,7 @@
             const breakResult = await supabase
                 .from("employee_break_sessions")
                 .select("id,employee_id,started_at,ended_at,ended_by,ended_by_role")
-                .or(`ended_at.gte.${breakCooldownStart},ended_at.is.null`)
-                .order("started_at", { ascending: false });
+                .order("started_at", { ascending: true });
             if (breakResult.error) console.warn("Break table is not ready yet; schedule loading continues:", breakResult.error.message);
             const recentBreaks = summarizeBreakRows(breakResult.data || []);
             employees.forEach(emp => {
@@ -4194,8 +4212,7 @@
             const { data: recentBreakRows, error: recentBreakError } = await supabase.from("employee_break_sessions")
                 .select("id,employee_id,started_at,ended_at")
                 .eq("employee_id", Number(employeeId))
-                .or(`ended_at.gte.${cooldownStart},ended_at.is.null`)
-                .order("started_at", { ascending: false });
+                .order("started_at", { ascending: true });
             if (recentBreakError) return { ok:false, message:"تعذر التحقق من رصيد الاستراحة." };
             const usage = summarizeBreakRows(recentBreakRows || []).get(Number(employeeId)) || { usedSeconds:0, latestEndedAt:null, activeRow:null };
             emp.breakUsedSeconds = usage.usedSeconds;
