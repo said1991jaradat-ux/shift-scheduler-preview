@@ -2268,13 +2268,16 @@
 
             let workingEmployees = [];
             let offEmployees = [];
-            // Supervisors and team leaders are represented in the dedicated Sup / T.L row,
-            // so keep every management-role account out of employee and Off rows on every day.
+            // Hide a supervisor/team leader from employee and Off rows only on days
+            // when their name is actually present in that day's dedicated Sup / T.L row.
             const isManagementRole = emp => ['supervisor', 'team leader'].includes(String(emp?.role || '').trim().toLowerCase());
+            const normalizeRosterName = name => String(name || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+            const supervisorNamesToday = new Set((dailySupervisors[activeDayIndex] || []).map(normalizeRosterName));
+            const isListedInSupervisorRow = emp => isManagementRole(emp) && supervisorNamesToday.has(normalizeRosterName(emp?.name));
 
             if (agentOnly) {
                 const selfEmp = findCurrentAgentEmployee();
-                workingEmployees = selfEmp && !isManagementRole(selfEmp) ? [selfEmp] : [];
+                workingEmployees = selfEmp && !isListedInSupervisorRow(selfEmp) ? [selfEmp] : [];
             } else {
                 // Keep employees on an off day in the dedicated Off footer only,
                 // preventing their names from appearing twice in the daily table.
@@ -2285,7 +2288,7 @@
                 });
                 offEmployees = Array.from(offNamesSet)
                     .map(name => employees.find(e => e.name === name))
-                    .filter(emp => emp && !isManagementRole(emp) && (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length === 0)
+                    .filter(emp => emp && !isListedInSupervisorRow(emp) && (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length === 0)
                     .sort((a, b) => {
                         const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                         return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
@@ -2294,7 +2297,7 @@
 
                 workingEmployees = employees
                     .filter(emp => {
-                        if (isManagementRole(emp)) return false;
+                        if (isListedInSupervisorRow(emp)) return false;
                         if (offEmployeeIds.has(Number(emp.id))) return false;
                         if (filterShift !== 'ALL' && emp.shift !== filterShift) return false;
                         if (filterSkill !== 'ALL' && (emp.skill || 'Technical Support') !== filterSkill) return false;
