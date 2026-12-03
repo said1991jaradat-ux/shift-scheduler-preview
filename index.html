@@ -2889,16 +2889,23 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
         }
 
         function saveWfmForecastAndApply(recommended) {
-            if (!(currentSession?.role === 'Supervisor' && Number(currentSession.employeeId) === 19)) {
-                showToast('إعدادات WFM العامة متاحة للمشرف العام فقط.', 'warning'); return;
+            if (!isManager()) return;
+            const isGlobalSupervisor = currentSession?.role === 'Supervisor' && Number(currentSession.employeeId) === 19;
+            if (isGlobalSupervisor) {
+                wfmConfig.callVolume = parseInt(document.getElementById('wfm-calls-inp').value, 10) || 420;
+                wfmConfig.ahtSec = parseInt(document.getElementById('wfm-aht-inp').value, 10) || 240;
+                wfmConfig.occupancyPct = parseInt(document.getElementById('wfm-occ-inp').value, 10) || 85;
+                wfmConfig.shrinkagePct = parseInt(document.getElementById('wfm-shrink-inp').value, 10) || 18;
             }
-            wfmConfig.callVolume = parseInt(document.getElementById('wfm-calls-inp').value, 10) || 420;
-            wfmConfig.ahtSec = parseInt(document.getElementById('wfm-aht-inp').value, 10) || 240;
-            wfmConfig.occupancyPct = parseInt(document.getElementById('wfm-occ-inp').value, 10) || 85;
-            wfmConfig.shrinkagePct = parseInt(document.getElementById('wfm-shrink-inp').value, 10) || 18;
             const perHour = Math.max(1, Math.min(35, Math.ceil(recommended / 8)));
             if (!hourlyRequiredTargets[activeDayIndex]) hourlyRequiredTargets[activeDayIndex] = new Array(24).fill(0);
-            hourlyRequiredTargets[activeDayIndex] = hourlyRequiredTargets[activeDayIndex].map((v,h) => h === 0 ? 5 : (h >= 16 ? 2 : (h < 16 ? perHour : v)));
+            ['A','B','C'].forEach(code => {
+                if (!canManageShift(code)) return;
+                const start = code === 'A' ? 0 : (code === 'B' ? 8 : 16);
+                for (let h = start; h < start + 8; h++) {
+                    hourlyRequiredTargets[activeDayIndex][h] = h === 0 ? 5 : (code === 'C' ? 2 : perHour);
+                }
+            });
             addAuditEntry('تحديث توقع الاحتياج', `موصى به: ${recommended} (${perHour}/ساعة)`, 'توقع حجم الاتصالات');
             saveStateToCloud();
             renderActiveView();
