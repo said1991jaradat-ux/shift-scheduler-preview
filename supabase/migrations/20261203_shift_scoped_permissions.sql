@@ -1,5 +1,6 @@
 -- Shift-scoped schedule storage (additive preparation)
--- Safe to run before the application update: does not drop or alter existing policies.
+-- Does not drop or alter existing policies. The application must be updated before
+-- switching writes away from schedule_state.
 -- Run in Supabase SQL Editor for project uvijhjprsfllubpyizst.
 
 CREATE TABLE IF NOT EXISTS public.shift_schedule_state (
@@ -12,9 +13,8 @@ CREATE TABLE IF NOT EXISTS public.shift_schedule_state (
 
 ALTER TABLE public.shift_schedule_state ENABLE ROW LEVEL SECURITY;
 
--- Determine the shifts a signed-in manager may edit.
--- Said (employee 19) is the global supervisor; Adel (3) owns A; Sameh/Hindi (34) owns C.
--- Team Leaders may edit only the shift recorded on their own employee row.
+-- Said (employee 19) is the global supervisor; Adel (3) owns A;
+-- Sameh/Hindi (34) owns C; Team Leaders own their registered employee shift.
 CREATE OR REPLACE FUNCTION public.can_manage_shift(p_shift text)
 RETURNS boolean
 LANGUAGE sql
@@ -51,55 +51,40 @@ AS $$
     ), false);
 $$;
 
--- Backfill the three 8-hour slices from the current 24-hour shared row.
--- Existing schedule_state remains untouched as a rollback/reference copy.
+-- Backfill three 8-hour slices from the existing 24-hour shared schedule.
+-- The original schedule_state row is retained unchanged for rollback/reference.
 INSERT INTO public.shift_schedule_state
     (shift_code, daily_supervisors, hourly_required_targets, updated_at)
 SELECT
     shifts.shift_code,
     COALESCE((
-        SELECT jsonb_object_agg(day_key, slice_values)
-        FROM (
-            SELECT d.day_key,
-                   COALESCE((
-                       SELECT jsonb_agg(v.value ORDER BY v.ordinality)
-                       FROM jsonb_array_elements(
-                           COALESCE(ss.daily_supervisors -> d.day_key, '[]'::jsonb)
-                       ) WITH ORDINALITY AS v(value, ordinality)
-                       WHERE v.ordinality > shifts.shift_index * 8
-                         AND v.ordinality <= (shifts.shift_index + 1) * 8
-                   ), '[]'::jsonb) AS slice_values
-            FROM generate_series(0, 6) AS d(day_num)
-            CROSS JOIN LATERAL (SELECT d.day_num::text AS day_key) d2
-            CROSS JOIN LATERAL (SELECT d2.day_key) d3
-        ) days(day_key, slice_values)
+        SELECT jsonb_object_agg(d.day_num::text, (
+            SELECT COALESCE(jsonb_agg(v.value ORDER BY v.ordinality), '[]'::jsonb)
+            FROM jsonb_array_elements(
+                COALESCE(ss.daily_supervisors -> d.day_num::text, '[]'::jsonb)
+            ) WITH ORDINALITY AS v(value, ordinality)
+            WHERE v.ordinality > shifts.shift_index * 8
+              AND v.ordinality <= (shifts.shift_index + 1) * 8
+        ))
+        FROM generate_series(0, 6) AS d(day_num)
     ), '{}'::jsonb),
     COALESCE((
-        SELECT jsonb_object_agg(day_key, slice_values)
-        FROM (
-            SELECT d.day_key,
-                   COALESCE((
-                       SELECT jsonb_agg(v.value ORDER BY v.ordinality)
-                       FROM jsonb_array_elements(
-                           COALESCE(ss.hourly_required_targets -> d.day_key, '[]'::jsonb)
-                       ) WITH ORDINALITY AS v(value, ordinality)
-                       WHERE v.ordinality > shifts.shift_index * 8
-                         AND v.ordinality <= (shifts.shift_index + 1) * 8
-                   ), '[]'::jsonb) AS slice_values
-            FROM generate_series(0, 6) AS d(day_num)
-            CROSS JOIN LATERAL (SELECT d.day_num::text AS day_key) d2
-            CROSS JOIN LATERAL (SELECT d2.day_key) d3
-        ) days(day_key, slice_values)
+        SELECT jsonb_object_agg(d.day_num::text, (
+            SELECT COALESCE(jsonb_agg(v.value ORDER BY v.ordinality), '[]'::jsonb)
+            FROM jsonb_array_elements(
+                COALESCE(ss.hourly_required_targets -> d.day_num::text, '[]'::jsonb)
+            ) WITH ORDINALITY AS v(value, ordinality)
+            WHERE v.ordinality > shifts.shift_index * 8
+              AND v.ordinality <= (shifts.shift_index + 1) * 8
+        ))
+        FROM generate_series(0, 6) AS d(day_num)
     ), '{}'::jsonb),
     now()
 FROM public.schedule_state ss
-CROSS JOIN (
-    VALUES ('A', 0), ('B', 1), ('C', 2)
-) AS shifts(shift_code, shift_index)
+CROSS JOIN (VALUES ('A', 0), ('B', 1), ('C', 2)) AS shifts(shift_code, shift_index)
 WHERE ss.id = 1
 ON CONFLICT (shift_code) DO NOTHING;
 
--- Everyone with a manager role may view the three shift-specific schedule fragments.
 DROP POLICY IF EXISTS shift_schedule_state_manager_read ON public.shift_schedule_state;
 CREATE POLICY shift_schedule_state_manager_read
 ON public.shift_schedule_state
@@ -113,7 +98,6 @@ USING (
     )
 );
 
--- Writes are limited to the authorized shift. Said can write all three.
 DROP POLICY IF EXISTS shift_schedule_state_scoped_insert ON public.shift_schedule_state;
 CREATE POLICY shift_schedule_state_scoped_insert
 ON public.shift_schedule_state
