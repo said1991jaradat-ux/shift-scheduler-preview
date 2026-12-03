@@ -3554,7 +3554,7 @@
             const supervisors = Object.fromEntries(Object.entries(exactWeeklySchedules).map(([dayKey, spec]) => [dayKey, spec.supervisors]));
             const targets = { ...(currentSchedule?.hourly_required_targets || {}) };
             weekDays.forEach(day => {
-                const row = Array.isArray(targets[day.dayIndex]) ? [...targets[day.dayIndex]] : new Array(24).fill(0);
+                const row = Array.isArray(targets[day.dayIndex]) ? [...targets[day.dayIndex]] : new Array(24).fill(11);
                 row[0] = 5;
                 for (let h = 16; h < 24; h++) row[h] = 2;
                 targets[day.dayIndex] = row;
