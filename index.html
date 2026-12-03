@@ -2268,13 +2268,13 @@
 
             let workingEmployees = [];
             let offEmployees = [];
-            // These three people are displayed in the dedicated supervisors row, not as agent rows.
-            const supervisorRowNames = new Set(['said', 'adel', 'fadi']);
-            const isSupervisorRowPerson = emp => supervisorRowNames.has(String(emp?.name || '').trim().toLowerCase());
+            // Supervisors and team leaders are represented in the dedicated Sup / T.L row,
+            // so keep every management-role account out of employee and Off rows on every day.
+            const isManagementRole = emp => ['supervisor', 'team leader'].includes(String(emp?.role || '').trim().toLowerCase());
 
             if (agentOnly) {
                 const selfEmp = findCurrentAgentEmployee();
-                workingEmployees = selfEmp ? [selfEmp] : [];
+                workingEmployees = selfEmp && !isManagementRole(selfEmp) ? [selfEmp] : [];
             } else {
                 // Keep employees on an off day in the dedicated Off footer only,
                 // preventing their names from appearing twice in the daily table.
@@ -2285,7 +2285,7 @@
                 });
                 offEmployees = Array.from(offNamesSet)
                     .map(name => employees.find(e => e.name === name))
-                    .filter(emp => emp && !isSupervisorRowPerson(emp) && (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length === 0)
+                    .filter(emp => emp && !isManagementRole(emp) && (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length === 0)
                     .sort((a, b) => {
                         const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                         return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
@@ -2294,7 +2294,7 @@
 
                 workingEmployees = employees
                     .filter(emp => {
-                        if (isSupervisorRowPerson(emp)) return false;
+                        if (isManagementRole(emp)) return false;
                         if (offEmployeeIds.has(Number(emp.id))) return false;
                         if (filterShift !== 'ALL' && emp.shift !== filterShift) return false;
                         if (filterSkill !== 'ALL' && (emp.skill || 'Technical Support') !== filterSkill) return false;
