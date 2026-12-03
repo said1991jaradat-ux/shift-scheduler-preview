@@ -213,7 +213,7 @@
                 <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <div id="view-mode-switcher" class="flex items-center bg-slate-900 border border-slate-700 rounded-xl p-1">
                         <button id="btn-mode-hourly" onclick="switchViewMode('HOURLY')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer bg-sky-600 text-white shadow">
-                            24 ساعة
+                            اليومي
                         </button>
                         <button id="btn-mode-weekly" onclick="switchViewMode('WEEKLY')" class="px-2.5 py-1 rounded-lg text-xs font-extrabold transition cursor-pointer text-slate-400 hover:text-white">
                             الأسبوعي
@@ -451,6 +451,8 @@
             <!-- Day Tabs + Shift Tools + Search/Filter -->
             <section class="rounded-2xl bg-slate-900/95 border border-slate-800 p-3 flex flex-col xl:flex-row xl:items-center justify-between gap-3 no-print">
                 <div class="flex flex-wrap items-center gap-1.5">
+                    <label for="schedule-date-picker" class="text-xs font-bold text-slate-300">تاريخ الجدول:</label>
+                    <input id="schedule-date-picker" type="date" min="2026-12-01" max="2026-12-31" value="2026-12-03" onchange="selectScheduleDate(this.value)" class="bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white">
                     <div id="day-tabs-container" class="flex flex-wrap items-center gap-1.5"></div>
                     <button onclick="copyCurrentDayToNextDay()" class="manager-only px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 text-xs font-bold border border-slate-700 cursor-pointer" title="نسخ جدول اليوم الحالي إلى اليوم التالي">
                         نسخ لليوم التالي
@@ -1107,109 +1109,7 @@
         // User credentials are managed exclusively by Supabase Auth.
         const DEFAULT_ACCOUNTS = [];
 
-        const exactWeeklySchedules = {
-            6: {
-                supervisors: ['Amjad','Amjad','Amjad','Amjad','Amjad','Amjad','Amjad','Amjad','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Fadi','Fadi','Fadi','Fadi','Fadi','Fadi','Fadi','Fadi'],
-                shifts: [
-                    ['Lara', 0, 7], ['Midani', 0, 8], ['Nashat', 0, 8], ['Noor.H', 0, 8], ['Safye', 0, 8],
-                    ['Ahed', 1, 8], ['Beesan', 1, 8], ['Hadeel', 1, 8], ['Mai', 1, 8], ['Maremar', 1, 8], ['Noor.I', 1, 8], ['Renal', 1, 8],
-                    ['Faqih', 7, 8],
-                    ['Ashraf', 8, 8], ['Atatrah', 8, 8], ['Awwad', 8, 8], ['Jamal', 8, 8], ['Sari', 8, 8], ['Sous', 8, 8], ['Yousef', 8, 8],
-                    ['Yazan', 9, 7], ['Hamdan', 9, 8], ['Thabet', 9, 8],
-                    ['M Ahmed', 10, 7], ['Selkhi', 10, 7],
-                    ['Ayham', 16, 8]
-                ],
-                off: ['Said', 'Momen', 'M Yassin', 'Islam', 'Waseem', 'Adel']
-            },
-            0: {
-                supervisors: ['Adel','Adel','Adel','Adel','Adel','Adel','Adel','Adel','Said','Said','Said','Said','Said','Said','Said','Said','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi'],
-                shifts: [
-                    ['Lara', 0, 7], ['Amjad', 0, 8], ['Nashat', 0, 8], ['Noor.H', 0, 8], ['Safye', 0, 8],
-                    ['Ahed', 1, 8], ['Beesan', 1, 8], ['Hadeel', 1, 8], ['Mai', 1, 8], ['Maremar', 1, 8], ['Noor.I', 1, 8], ['Renal', 1, 8],
-                    ['M Yassin', 7, 8], ['Midani', 7, 8],
-                    ['Fadi', 8, 8], ['Faqih', 8, 8], ['Hamdan', 8, 8], ['Jamal', 8, 8], ['Sari', 8, 8], ['Thabet', 8, 8],
-                    ['Ashraf', 9, 8], ['M Ahmed', 9, 8], ['Yousef', 9, 8],
-                    ['Islam', 10, 6],
-                    ['Ayham', 16, 8]
-                ],
-                off: ['Awwad', 'Momen', 'Atatrah', 'Sous', 'Yazan', 'Selkhi', 'Waseem']
-            },
-            1: {
-                supervisors: ['Adel','Adel','Adel','Adel','Adel','Adel','Adel','Adel','Said','Said','Said','Said','Said','Said','Said','Said','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi'],
-                shifts: [
-                    ['Lara', 0, 7], ['Amjad', 0, 8], ['Nashat', 0, 8], ['Noor.H', 0, 8], ['Safye', 0, 8],
-                    ['Ahed', 1, 8], ['Beesan', 1, 8], ['Hadeel', 1, 8], ['Mai', 1, 8], ['Maremar', 1, 8], ['Noor.I', 1, 8], ['Renal', 1, 8],
-                    ['Momen', 3, 4],
-                    ['M Yassin', 6, 8],
-                    ['Midani', 7, 8],
-                    ['Atatrah', 8, 8], ['Awwad', 8, 8], ['Fadi', 8, 8], ['Jamal', 8, 8], ['Sari', 8, 8], ['Sous', 8, 8],
-                    ['Yousef', 9, 7], ['Hamdan', 9, 8],
-                    ['Islam', 10, 6], ['M Ahmed', 10, 7], ['Selkhi', 10, 7],
-                    ['Waseem', 16, 8]
-                ],
-                off: ['Faqih', 'Ashraf', 'Ayham', 'Yazan', 'Thabet']
-            },
-            2: {
-                supervisors: ['Adel','Adel','Adel','Adel','Adel','Adel','Adel','Adel','Said','Said','Said','Said','Said','Said','Said','Said','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi'],
-                shifts: [
-                    ['Lara', 0, 7], ['Amjad', 0, 8], ['Nashat', 0, 8], ['Noor.H', 0, 8], ['Safye', 0, 8],
-                    ['Ahed', 1, 8], ['Beesan', 1, 8], ['Hadeel', 1, 8], ['Mai', 1, 8], ['Maremar', 1, 8], ['Noor.I', 1, 8], ['Renal', 1, 8],
-                    ['Momen', 3, 4],
-                    ['Midani', 5, 8],
-                    ['M Yassin', 7, 8],
-                    ['Ashraf', 8, 8], ['Atatrah', 8, 8], ['Ayham', 8, 8], ['Fadi', 8, 8], ['Faqih', 8, 8], ['Sari', 8, 8], ['Sous', 8, 8], ['Yousef', 8, 8],
-                    ['Hamdan', 9, 8],
-                    ['Islam', 10, 7], ['M Ahmed', 10, 7],
-                    ['Waseem', 16, 8]
-                ],
-                off: ['Awwad', 'Jamal', 'Yazan', 'Thabet', 'Selkhi']
-            },
-            3: {
-                supervisors: ['Adel','Adel','Adel','Adel','Adel','Adel','Adel','Adel','Said','Said','Said','Said','Said','Said','Said','Said','Fadi','Fadi','Fadi','Fadi','Fadi','Fadi','Fadi','Fadi'],
-                shifts: [
-                    ['Lara', 0, 7], ['Amjad', 0, 8], ['Nashat', 0, 8], ['Noor.H', 0, 8], ['Safye', 0, 8],
-                    ['Ahed', 1, 8], ['Beesan', 1, 8], ['Hadeel', 1, 8], ['Mai', 1, 8], ['Maremar', 1, 8], ['Noor.I', 1, 8], ['Renal', 1, 8],
-                    ['Momen', 3, 4],
-                    ['M Yassin', 6, 8],
-                    ['Hamdan', 7, 8],
-                    ['Atatrah', 8, 8], ['Awwad', 8, 8], ['Faqih', 8, 8], ['Hindi', 8, 8], ['Jamal', 8, 8], ['Sous', 8, 8],
-                    ['Yazan', 9, 7], ['Ayham', 9, 8], ['Sari', 9, 8],
-                    ['Islam', 10, 7], ['M Ahmed', 10, 7],
-                    ['Waseem', 16, 8]
-                ],
-                off: ['Midani', 'Ashraf', 'Yousef', 'Thabet', 'Selkhi']
-            },
-            4: {
-                supervisors: ['Adel','Adel','Adel','Adel','Adel','Adel','Adel','Adel','Said','Said','Said','Said','Said','Said','Said','Said','Fadi','Fadi','Fadi','Fadi','Fadi','Fadi','Fadi','Fadi'],
-                shifts: [
-                    ['Lara', 0, 7], ['Safye', 0, 7], ['Amjad', 0, 8], ['Nashat', 0, 8], ['Noor.H', 0, 8],
-                    ['Ahed', 1, 8], ['Beesan', 1, 8], ['Hadeel', 1, 8], ['Mai', 1, 8], ['Maremar', 1, 8], ['Midani', 1, 8], ['Noor.I', 1, 8], ['Renal', 1, 8],
-                    ['Momen', 3, 4],
-                    ['Faqih', 7, 8], ['M Yassin', 7, 8],
-                    ['Atatrah', 8, 8], ['Ayham', 8, 8], ['Jamal', 8, 8], ['Sous', 8, 8], ['Yousef', 8, 8],
-                    ['Yazan', 9, 7], ['Sari', 9, 8],
-                    ['Selkhi', 10, 7],
-                    ['Waseem', 16, 8]
-                ],
-                off: ['Hindi', 'Awwad', 'Hamdan', 'Ashraf', 'Thabet', 'M Ahmed', 'Islam']
-            },
-            5: {
-                supervisors: ['Awwad','Awwad','Awwad','Awwad','Awwad','Awwad','Awwad','Awwad','Said','Said','Said','Said','Said','Said','Said','Said','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi','Hindi'],
-                shifts: [
-                    ['M Yassin', 0, 8], ['Midani', 0, 8],
-                    ['Faqih', 2, 8], ['Jamal', 2, 8], ['Momen', 2, 8],
-                    ['Hamdan', 4, 8],
-                    ['Yazan', 5, 8],
-                    ['Yousef', 7, 8],
-                    ['Atatrah', 8, 8], ['Sous', 8, 8],
-                    ['Selkhi', 9, 8], ['Thabet', 9, 8],
-                    ['M Ahmed', 10, 7],
-                    ['Ayham', 16, 8]
-                ],
-                off: ['Adel', 'Amjad', 'Fadi', 'Safye', 'Lara', 'Noor.H', 'Nashat', 'Mai', 'Renal', 'Maremar', 'Noor.I', 'Hadeel', 'Ahed', 'Beesan', 'Sari', 'Ashraf', 'Islam', 'Waseem']
-            }
-        };
-
+        const exactWeeklySchedules = {"0":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi"],"shifts":[["Lara",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["M Yassin",7,8],["Midani",7,8],["Ahmad",8,8],["Fadi",8,8],["Faqih",8,8],["Hamdan",8,8],["Jamal",8,8],["Sari",8,8],["Thabet",8,8],["Yanal",9,8],["Ashraf",9,8],["M Ahmed",9,8],["Yousef",9,8],["Islam",10,6],["Ayham",16,8]],"off":["Awwad","Momen","Atatrah","Sous","Yazan","Selkhi","Waseem","Hajjaj"]},"1":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi"],"shifts":[["Lara",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["Momen",3,4],["M Yassin",6,8],["Midani",7,8],["Atatrah",8,8],["Awwad",8,8],["Fadi",8,8],["Jamal",8,8],["Sari",8,8],["Sous",8,8],["Hajjaj",8,8],["Ahmad",8,8],["Yousef",9,7],["Hamdan",9,8],["Islam",10,6],["M Ahmed",10,7],["Selkhi",10,7],["Waseem",16,8]],"off":["Faqih","Ashraf","Ayham","Yazan","Thabet","Yanal"]},"2":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi"],"shifts":[["Lara",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["Momen",3,4],["Midani",5,8],["M Yassin",7,8],["Ashraf",8,8],["Atatrah",8,8],["Ayham",8,8],["Fadi",8,8],["Faqih",8,8],["Sari",8,8],["Sous",8,8],["Hajjaj",8,8],["Yousef",8,8],["Yanal",9,8],["Hamdan",9,8],["Islam",10,7],["M Ahmed",10,7],["Waseem",16,8]],"off":["Awwad","Jamal","Yazan","Thabet","Selkhi","Ahmad"]},"3":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi"],"shifts":[["Lara",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["Momen",3,4],["M Yassin",6,8],["Hamdan",7,8],["Atatrah",8,8],["Awwad",8,8],["Faqih",8,8],["Hindi",8,8],["Jamal",8,8],["Sous",8,8],["Hajjaj",8,8],["Ahmad",8,8],["Yazan",9,7],["Yanal",9,8],["Ayham",9,8],["Sari",9,8],["Islam",10,7],["M Ahmed",10,7],["Waseem",16,8]],"off":["Midani","Ashraf","Yousef","Thabet","Selkhi"]},"4":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi"],"shifts":[["Lara",0,7],["Safye",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Midani",1,8],["Noor.I",1,8],["Renal",1,8],["Momen",3,4],["Faqih",7,8],["M Yassin",7,8],["Atatrah",8,8],["Ayham",8,8],["Jamal",8,8],["Sous",8,8],["Yousef",8,8],["Ahmad",8,8],["Yazan",9,7],["Yanal",9,8],["Hajjaj",9,8],["Sari",9,8],["Selkhi",10,7],["Waseem",16,8]],"off":["Hindi","Awwad","Hamdan","Ashraf","Thabet","M Ahmed","Islam"]},"5":{"supervisors":["Awwad","Awwad","Awwad","Awwad","Awwad","Awwad","Awwad","Awwad","Said","Said","Said","Said","Said","Said","Said","Said","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi"],"shifts":[["M Yassin",0,8],["Midani",0,8],["Yanal",1,8],["Faqih",2,8],["Jamal",2,8],["Momen",2,8],["Hamdan",4,8],["Yazan",5,8],["Yousef",7,8],["Hajjaj",8,8],["Atatrah",8,8],["Sous",8,8],["Ahmad",9,8],["Selkhi",9,8],["Thabet",9,8],["M Ahmed",10,7],["Ayham",16,8]],"off":["Adel","Amjad","Fadi","Safye","Lara","Noor.H","Nashat","Mai","Renal","Maremar","Noor.I","Hadeel","Ahed","Beesan","Sari","Ashraf","Islam","Waseem"]},"6":{"supervisors":["Amjad","Amjad","Amjad","Amjad","Amjad","Amjad","Amjad","Amjad","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi"],"shifts":[["Lara",0,7],["Midani",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["Faqih",7,8],["Hajjaj",8,8],["Ahmad",8,8],["Ashraf",8,8],["Atatrah",8,8],["Awwad",8,8],["Jamal",8,8],["Sari",8,8],["Sous",8,8],["Yousef",8,8],["Yazan",9,7],["Yanal",9,8],["Hamdan",9,8],["Thabet",9,8],["M Ahmed",10,7],["Selkhi",10,7],["Ayham",16,8]],"off":["Said","Momen","M Yassin","Islam","Waseem","Adel"]}};
         let employees = JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
         let accounts = [];
         let leaveRequests = [];
@@ -1231,7 +1131,8 @@
         let activeHubTab = 'directory';
         let leaveReportPeriod = 'DAILY';
         let currentSession = null;
-        let activeDayIndex = 6;
+        let activeDayIndex = 2;
+        let selectedScheduleDate = '2026-12-03';
         let viewMode = 'HOURLY';
         let dailySupervisors = {};
         let hourlyRequiredTargets = {};
@@ -1852,7 +1753,7 @@
             const headingEl = document.getElementById('leave-report-heading');
             const metaEl = document.getElementById('leave-report-meta');
             const tbody = document.getElementById('leave-report-tbody');
-            const dayObj = weekDays.find(d => d.dayIndex === activeDayIndex);
+            const dayObj = getSelectedWeekDates().find(d => d.dayIndex === activeDayIndex) || weekDays.find(d => d.dayIndex === activeDayIndex);
 
             const periodLabels = {
                 DAILY: `التقرير اليومي للإجازات — يوم ${dayObj ? dayObj.ar : ''}`,
@@ -1951,7 +1852,8 @@
                 daySpec.shifts.forEach(([empName, startSlot, duration]) => {
                     const emp = employees.find(e => e.name === empName);
                     if (emp) {
-                        for (let h = startSlot; h < Math.min(24, startSlot + duration); h++) emp.hourly[d.dayIndex][h] = emp.shift;
+                        const slotShift = startSlot < 8 ? 'A' : (startSlot < 16 ? 'B' : 'C');
+                        for (let h = startSlot; h < Math.min(24, startSlot + duration); h++) emp.hourly[d.dayIndex][h] = slotShift;
                     }
                 });
             });
@@ -2101,25 +2003,55 @@
             startSelect.innerHTML = hourSlots.map((label, idx) => `<option value="${idx}">${label}</option>`).join('');
         }
 
+        function getSelectedWeekDates() {
+            const selected = new Date(selectedScheduleDate + 'T12:00:00');
+            const saturdayOffset = (selected.getDay() + 1) % 7;
+            const start = new Date(selected);
+            start.setDate(start.getDate() - saturdayOffset);
+            return weekDays.map((d, i) => {
+                const date = new Date(start);
+                date.setDate(start.getDate() + i);
+                return { ...d, date, dateKey: date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0') };
+            });
+        }
+
+        function selectScheduleDate(value) {
+            if (!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(String(value || ''))) {
+                showToast('اختر تاريخاً من شهر ديسمبر 2026.', 'warning');
+                return;
+            }
+            selectedScheduleDate = value;
+            activeDayIndex = new Date(value + 'T12:00:00').getDay();
+            renderDayTabs();
+            renderActiveView();
+            saveToLocalStorage();
+        }
+
         function renderDayTabs() {
             const container = document.getElementById('day-tabs-container');
-            container.innerHTML = weekDays.map(d => {
-                const isActive = d.dayIndex === activeDayIndex;
-                return `<button onclick="selectDay(${d.dayIndex})"
+            const picker = document.getElementById('schedule-date-picker');
+            if (picker) picker.value = selectedScheduleDate;
+            const dates = getSelectedWeekDates();
+            container.innerHTML = dates.map(d => {
+                const isActive = d.dateKey === selectedScheduleDate;
+                return `<button onclick="selectScheduleDate('${d.dateKey}')"
                     class="px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
                         isActive ? 'tbl-header-bg text-white shadow-lg ring-2 ring-sky-400/50' : 'bg-slate-950 text-slate-300 hover:bg-slate-800 border border-slate-800'
                     }">
                     <span>${d.ar}</span>
-                    <span class="text-[10px] opacity-80 font-mono">${d.en}</span>
+                    <span class="text-[10px] opacity-80 font-mono">${String(d.date.getDate()).padStart(2,'0')}/12</span>
                 </button>`;
             }).join('');
         }
 
         function selectDay(dayIdx) {
-            activeDayIndex = dayIdx;
-            renderDayTabs();
-            renderActiveView();
-            saveToLocalStorage();
+            const day = getSelectedWeekDates().find(d => d.dayIndex === dayIdx);
+            if (day) selectScheduleDate(day.dateKey);
+            else {
+                activeDayIndex = dayIdx;
+                renderDayTabs();
+                renderActiveView();
+            }
         }
 
         function copyCurrentDayToNextDay() {
@@ -2137,7 +2069,6 @@
         }
 
         function switchViewMode(mode) {
-            if (isAgentOnly()) mode = 'HOURLY';
             viewMode = mode;
             const btnHourly = document.getElementById('btn-mode-hourly');
             const btnWeekly = document.getElementById('btn-mode-weekly');
@@ -2256,7 +2187,7 @@
             const filterSkill = document.getElementById('filter-skill').value;
             const searchQuery = (document.getElementById('search-emp-input').value || '').trim().toLowerCase();
             const canEdit = isManager();
-            const agentOnly = isAgentOnly();
+            const agentOnly = false;
 
             const thead = document.getElementById('hourly-thead');
             let headHTML = `<tr class="tbl-header-bg text-white font-extrabold border-b border-slate-400">
@@ -2599,12 +2530,12 @@
         }
 
         function renderWeeklyTable() {
-            if (isAgentOnly()) return;
             const canEdit = isManager();
             const thead = document.getElementById('weekly-thead');
             let headHTML = `<tr><th class="sticky bg-slate-950 px-4 py-3 text-right font-extrabold text-slate-200 border-l border-slate-800 min-w-[180px]">اسم الموظف / الشفت</th>`;
-            weekDays.forEach(d => {
-                headHTML += `<th class="px-2 py-3 border-l border-slate-800/70 min-w-[85px] text-slate-200 font-extrabold">${escapeHtml(d.ar)}</th>`;
+            const weekDates = getSelectedWeekDates();
+            weekDates.forEach(d => {
+                headHTML += `<th class="px-2 py-3 border-l border-slate-800/70 min-w-[85px] text-slate-200 font-extrabold">${escapeHtml(d.ar)}<div class="text-[10px] text-sky-300">${String(d.date.getDate()).padStart(2,'0')}/12</div></th>`;
             });
             headHTML += `<th class="bg-slate-950 px-3 py-3 border-r border-slate-800 text-slate-200">أيام الدوام</th>
                 <th class="bg-slate-950 px-3 py-3 border-r border-slate-800 text-sky-300">إجمالي الساعات</th>
@@ -2616,7 +2547,7 @@
             tbody.innerHTML = orderedEmployees.map(emp => {
                 let workDays = 0;
                 let weekHours = 0;
-                let cells = weekDays.map(d => {
+                let cells = weekDates.map(d => {
                     const hrs = (emp.hourly[d.dayIndex] || []).filter(x => x !== null).length;
                     const supervisorHours = (dailySupervisors[d.dayIndex] || []).filter(name => name === emp.name).length;
                     const isSup = supervisorHours > 0;
@@ -2624,12 +2555,13 @@
                     if (isWorking) workDays++;
                     weekHours += hrs > 0 ? hrs : supervisorHours;
 
-                    const badgeColor = emp.shift === 'A' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                        : emp.shift === 'B' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                    const dayShift = (emp.hourly[d.dayIndex] || []).find(Boolean) || emp.shift;
+                    const badgeColor = dayShift === 'A' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        : dayShift === 'B' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
                         : 'bg-purple-500/20 text-purple-300 border-purple-500/40';
 
                     return `<td class="p-1.5 border-l border-slate-800/50">
-                        <button onclick="selectDay(${d.dayIndex}); switchViewMode('HOURLY');"
+                        <button onclick="selectScheduleDate('${d.dateKey}'); switchViewMode('HOURLY');"
                             class="px-2.5 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${isWorking ? badgeColor : 'bg-rose-950/40 text-rose-300 border-rose-500/30'}">
                             ${isWorking ? (isSup && hrs === 0 ? 'مشرف' : `${hrs || supervisorHours} س`) : 'Off'}
                         </button>
@@ -2655,10 +2587,7 @@
 
         function renderMonthlyView() {
             const picker = document.getElementById('monthly-plan-picker');
-            if (picker && !picker.value) {
-                const now = new Date();
-                picker.value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-            }
+            if (picker && !picker.value) picker.value = '2026-12';
             const grid = document.getElementById('monthly-summary-grid');
             if (!grid) return;
 
@@ -3606,12 +3535,32 @@
                 if (!assignment) return;
                 const startSlot = Number(assignment[1]);
                 const duration = Number(assignment[2]);
+                const slotShift = startSlot < 8 ? 'A' : (startSlot < 16 ? 'B' : 'C');
                 for (let hour = startSlot; hour < Math.min(24, startSlot + duration); hour++) {
-                    result[Number(dayKey)][hour] = employee.shift || null;
+                    result[Number(dayKey)][hour] = slotShift;
                 }
             });
             return result;
         }
+
+        window.buildDecember2026ImportPayload = function (loadedEmployees, currentSchedule) {
+            const importedEmployees = loadedEmployees.map(emp => {
+                const hourly = buildExactHourlyScheduleForEmployee(emp);
+                const offDays = Object.entries(exactWeeklySchedules)
+                    .filter(([dayKey, spec]) => spec.off.some(name => String(name).replace(/\\s+/g,' ').trim().toLowerCase() === String(emp.name).replace(/\\s+/g,' ').trim().toLowerCase()))
+                    .map(([dayKey]) => Number(dayKey));
+                return { ...emp, hourly, offDays };
+            });
+            const supervisors = Object.fromEntries(Object.entries(exactWeeklySchedules).map(([dayKey, spec]) => [dayKey, spec.supervisors]));
+            const targets = { ...(currentSchedule?.hourly_required_targets || {}) };
+            weekDays.forEach(day => {
+                const row = Array.isArray(targets[day.dayIndex]) ? [...targets[day.dayIndex]] : new Array(24).fill(0);
+                row[0] = 5;
+                for (let h = 16; h < 24; h++) row[h] = 2;
+                targets[day.dayIndex] = row;
+            });
+            return { employees: importedEmployees, dailySupervisors: supervisors, hourlyRequiredTargets: targets };
+        };
 
         window.applySupabaseState = function (payload) {
             _applyingRemoteCloudState = true;
@@ -3950,6 +3899,36 @@
                     .maybeSingle();
                 if (scheduleResult.error) throw scheduleResult.error;
                 schedule = scheduleResult.data;
+            }
+
+            const decemberScheduleVersion = "2026-12-uploaded-roster-v1";
+            if (["Supervisor", "Team Leader"].includes(profile.role) &&
+                schedule?.wfm_config?.decemberScheduleVersion !== decemberScheduleVersion) {
+                const imported = window.buildDecember2026ImportPayload(employees, schedule);
+                const employeeRows = imported.employees.map(emp => {
+                    const { id, ...employeeData } = emp;
+                    return { id: Number(id), employee_data: employeeData };
+                });
+                const employeeSave = await supabase.from("employees").upsert(employeeRows, { onConflict: "id" });
+                if (employeeSave.error) throw employeeSave.error;
+                const nextWfmConfig = { ...(schedule?.wfm_config || {}), decemberScheduleVersion };
+                const scheduleSave = await supabase.from("schedule_state").upsert({
+                    id: 1,
+                    daily_supervisors: imported.dailySupervisors,
+                    hourly_required_targets: imported.hourlyRequiredTargets,
+                    wfm_config: nextWfmConfig,
+                    audit_logs: schedule?.audit_logs || [],
+                    notifications: schedule?.notifications || [],
+                    updated_at: new Date().toISOString()
+                }, { onConflict: "id" });
+                if (scheduleSave.error) throw scheduleSave.error;
+                employees.splice(0, employees.length, ...imported.employees);
+                schedule = {
+                    ...(schedule || {}),
+                    daily_supervisors: imported.dailySupervisors,
+                    hourly_required_targets: imported.hourlyRequiredTargets,
+                    wfm_config: nextWfmConfig
+                };
             }
 
             let persistentBreakHistory = [];
