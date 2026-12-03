@@ -2244,7 +2244,7 @@
             const showLiveHour = Number(activeDayIndex) === liveClock.dayIndex;
             compactHourSlots.forEach((slot, idx) => {
                 const isCurrentHour = showLiveHour && idx === liveClock.hour;
-                headHTML += `<th title="${escapeHtml(hourSlots[idx])}" class="py-2 border-r border-slate-400/50 font-mono text-[8px] xl:text-[9px] ${isCurrentHour ? 'bg-amber-300 text-slate-950 ring-2 ring-inset ring-amber-500' : ''}">${escapeHtml(slot)}${isCurrentHour ? '<div class="text-[8px] font-black">الآن</div>' : ''}</th>`;`;
+                headHTML += `<th title="${escapeHtml(hourSlots[idx])}" class="py-2 border-r border-slate-400/50 font-mono text-[8px] xl:text-[9px] ${isCurrentHour ? 'bg-amber-300 text-slate-950 ring-2 ring-inset ring-amber-500' : ''}">${escapeHtml(slot)}${isCurrentHour ? '<div class="text-[8px] font-black">الآن</div>' : ''}</th>`;
             });
 
             headHTML += `<th class="tbl-header-bg py-2 border-l border-slate-400/60 w-[52px] sm:w-[60px]">ساعات اليوم</th>
