@@ -2273,7 +2273,13 @@
             const isManagementRole = emp => ['supervisor', 'team leader'].includes(String(emp?.role || '').trim().toLowerCase());
             const normalizeRosterName = name => String(name || '').trim().toLowerCase().replace(/\\s+/g, ' ');
             const supervisorNamesToday = new Set((dailySupervisors[activeDayIndex] || []).map(normalizeRosterName));
-            const isListedInSupervisorRow = emp => isManagementRole(emp) && supervisorNamesToday.has(normalizeRosterName(emp?.name));
+            const isListedInSupervisorRow = emp => {
+                if (!isManagementRole(emp) || !supervisorNamesToday.has(normalizeRosterName(emp?.name))) return false;
+                // An assigned work shift must remain visible even if the same team leader
+                // is also listed in the supervisor row for that day (e.g. Amjad).
+                const assignedHours = (emp?.hourly?.[activeDayIndex] || []).some(hour => hour !== null && hour !== undefined);
+                return !assignedHours;
+            };
 
             if (agentOnly) {
                 const selfEmp = findCurrentAgentEmployee();
