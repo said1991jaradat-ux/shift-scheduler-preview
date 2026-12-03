@@ -2273,20 +2273,8 @@
                 const selfEmp = findCurrentAgentEmployee();
                 workingEmployees = selfEmp ? [selfEmp] : [];
             } else {
-                workingEmployees = employees
-                    .filter(emp => {
-                        if (filterShift !== 'ALL' && emp.shift !== filterShift) return false;
-                        if (filterSkill !== 'ALL' && (emp.skill || 'Technical Support') !== filterSkill) return false;
-                        if (searchQuery) {
-                            const hay = `${emp.name} ${emp.empCode || ''} ${emp.skill || ''} ${emp.role || ''}`.toLowerCase();
-                            if (!hay.includes(searchQuery)) return false;
-                        }
-                        // Show the complete employee roster to Agents as well as managers.
-                        // Employees without assigned hours remain visible with an empty/off-day row.
-                        return true;
-                    })
-                    .sort((a, b) => compareEmployeesByStartTime(a, b, activeDayIndex));
-
+                // Keep employees on an off day in the dedicated Off footer only,
+                // preventing their names from appearing twice in the daily table.
                 const offNamesSet = new Set(daySpec ? daySpec.off : []);
                 employees.forEach(emp => {
                     const activeHrs = (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length;
@@ -2296,9 +2284,24 @@
                     .map(name => employees.find(e => e.name === name))
                     .filter(emp => emp && (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length === 0)
                     .sort((a, b) => {
-                        const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
+                        const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                         return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
                     });
+                const offEmployeeIds = new Set(offEmployees.map(emp => Number(emp.id)));
+
+                workingEmployees = employees
+                    .filter(emp => {
+                        if (offEmployeeIds.has(Number(emp.id))) return false;
+                        if (filterShift !== 'ALL' && emp.shift !== filterShift) return false;
+                        if (filterSkill !== 'ALL' && (emp.skill || 'Technical Support') !== filterSkill) return false;
+                        if (searchQuery) {
+                            const hay = `${emp.name} ${emp.empCode || ''} ${emp.skill || ''} ${emp.role || ''}`.toLowerCase();
+                            if (!hay.includes(searchQuery)) return false;
+                        }
+                        // Keep all other employees visible, even if their hours are not assigned yet.
+                        return true;
+                    })
+                    .sort((a, b) => compareEmployeesByStartTime(a, b, activeDayIndex));
             }
 
             workingEmployees.forEach(emp => {
