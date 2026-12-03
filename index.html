@@ -2271,7 +2271,7 @@
                     </td>`;
 
                 dayHours.forEach((shiftVal, hIdx) => {
-                    const cellClass = shiftVal ? (isRecalled ? 'recalled-off-cell' : getShiftCellBg(shiftVal)) : 'bg-white text-transparent';
+                    const cellClass = shiftVal ? (isRecalled ? 'recalled-off-cell' : getShiftCellBg(emp.shift)) : 'bg-white text-transparent';
                     const cellClickAttr = canEdit ? `onclick="toggleEmployeeHour(${emp.id}, ${hIdx})"` : '';
                     bodyHTML += `<td ${cellClickAttr} title="${escapeHtml(emp.name)} - ${escapeHtml(hourSlots[hIdx])}"
                         class="hour-cell ${canEdit ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal ? escapeHtml(emp.name) : ''}</td>`;
@@ -2555,9 +2555,8 @@
                     if (isWorking) workDays++;
                     weekHours += hrs > 0 ? hrs : supervisorHours;
 
-                    const dayShift = (emp.hourly[d.dayIndex] || []).find(Boolean) || emp.shift;
-                    const badgeColor = dayShift === 'A' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
-                        : dayShift === 'B' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
+                    const badgeColor = emp.shift === 'A' ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
+                        : emp.shift === 'B' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
                         : 'bg-purple-500/20 text-purple-300 border-purple-500/40';
 
                     return `<td class="p-1.5 border-l border-slate-800/50">
