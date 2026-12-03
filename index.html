@@ -2275,8 +2275,12 @@
             const supervisorNamesToday = new Set((dailySupervisors[activeDayIndex] || []).map(normalizeRosterName));
             const isListedInSupervisorRow = emp => {
                 if (!isManagementRole(emp) || !supervisorNamesToday.has(normalizeRosterName(emp?.name))) return false;
-                // An assigned work shift must remain visible even if the same team leader
-                // is also listed in the supervisor row for that day (e.g. Amjad).
+                // A manager's scheduled day off must be shown in the Off footer,
+                // even when their name remains in the supervisor coverage row.
+                const scheduledOff = (Array.isArray(daySpec?.off) && daySpec.off.some(name => normalizeRosterName(name) === normalizeRosterName(emp?.name)))
+                    || (Array.isArray(emp?.offDays) && emp.offDays.includes(activeDayIndex));
+                if (scheduledOff) return false;
+                // Preserve actual work assignments (e.g. Amjad) when also listed in Sup / T.L.
                 const assignedHours = (emp?.hourly?.[activeDayIndex] || []).some(hour => hour !== null && hour !== undefined);
                 return !assignedHours;
             };
