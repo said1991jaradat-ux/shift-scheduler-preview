@@ -2192,6 +2192,7 @@
             } else {
                 analyzeHourlyShortages();
             }
+            updateLiveClockAndAttendance();
             if (window.lucide) lucide.createIcons();
         }
 
@@ -2291,14 +2292,16 @@
             } else {
                 // Keep employees on an off day in the dedicated Off footer only,
                 // preventing their names from appearing twice in the daily table.
-                const offNamesSet = new Set(daySpec ? daySpec.off : []);
+                const normalizeOffName = name => normalizeRosterName(name);
+                const offNamesSet = new Set((daySpec?.off || []).map(normalizeOffName));
                 employees.forEach(emp => {
-                    const activeHrs = (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length;
-                    if (activeHrs === 0 && Array.isArray(emp.offDays) && emp.offDays.includes(activeDayIndex)) offNamesSet.add(emp.name);
+                    const dayHours = emp.hourly?.[activeDayIndex] || [];
+                    const hasAssignedHours = dayHours.some(value => value !== null && value !== undefined && value !== false && value !== '');
+                    if (!hasAssignedHours && Array.isArray(emp.offDays) && emp.offDays.includes(activeDayIndex)) offNamesSet.add(normalizeOffName(emp.name));
                 });
-                offEmployees = Array.from(offNamesSet)
-                    .map(name => employees.find(e => e.name === name))
-                    .filter(emp => emp && !isListedInSupervisorRow(emp) && (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length === 0)
+                const explicitlyOffToday = emp => offNamesSet.has(normalizeOffName(emp?.name));
+                offEmployees = employees
+                    .filter(emp => explicitlyOffToday(emp) && !isListedInSupervisorRow(emp))
                     .sort((a, b) => {
                         const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                         return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
@@ -2308,7 +2311,7 @@
                 workingEmployees = employees
                     .filter(emp => {
                         if (isListedInSupervisorRow(emp)) return false;
-                        if (offEmployeeIds.has(Number(emp.id))) return false;
+                        if (offEmployeeIds.has(Number(emp.id)) || explicitlyOffToday(emp)) return false;
                         if (filterShift !== 'ALL' && emp.shift !== filterShift) return false;
                         if (filterSkill !== 'ALL' && (emp.skill || 'Technical Support') !== filterSkill) return false;
                         if (searchQuery) {
@@ -4564,7 +4567,12 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }).format(new Date());
 
             const isTodayView = Number(activeDayIndex) === now.dayIndex;
+            const todaySpec = exactWeeklySchedules[now.dayIndex];
+            const offToday = new Set((todaySpec?.off || []).map(name => String(name || '').trim().toLowerCase()));
             const scheduledNow = employees.filter(emp =>
+                !offToday.has(String(emp.name || '').trim().toLowerCase()) &&
+                !((Array.isArray(emp.offDays) && emp.offDays.includes(now.dayIndex)) &&
+                  !(emp.hourly?.[now.dayIndex] || []).some(value => value !== null && value !== undefined && value !== false && value !== '')) &&
                 Boolean((emp.hourly?.[now.dayIndex] || [])[now.hourIndex])
             );
             if (summaryNode) summaryNode.textContent = isTodayView
@@ -4574,7 +4582,8 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             employees.forEach(emp => {
                 const badge = document.getElementById('employee-live-status-' + emp.id);
                 if (!badge) return;
-                const isScheduled = isTodayView && Boolean((emp.hourly?.[now.dayIndex] || [])[now.hourIndex]);
+                const isListedOff = offToday.has(String(emp.name || '').trim().toLowerCase());
+                const isScheduled = isTodayView && !isListedOff && Boolean((emp.hourly?.[now.dayIndex] || [])[now.hourIndex]);
                 badge.classList.toggle('hidden', !isScheduled);
             });
         }
