@@ -4004,8 +4004,9 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
         }
 
         async function loadUserData(profile) {
+            const isManagerProfile = profile.role === "Supervisor" || profile.role === "Team Leader";
             const employeeResult = await supabase
-                .from("employees")
+                .from(isManagerProfile ? "employees" : "employee_schedule_public")
                 .select("id,employee_data")
                 .order("id", { ascending: true });
             if (employeeResult.error) throw employeeResult.error;
@@ -4018,8 +4019,10 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
 
             const breakCooldownStart = new Date(Date.now() - 16 * 60 * 60 * 1000).toISOString();
             const breakResult = await supabase
-                .from("employee_break_sessions")
-                .select("id,employee_id,started_at,ended_at,ended_by,ended_by_role")
+                .from(isManagerProfile ? "employee_break_sessions" : "employee_break_status_public")
+                .select(isManagerProfile
+                    ? "id,employee_id,started_at,ended_at,ended_by,ended_by_role"
+                    : "id,employee_id,started_at,ended_at")
                 .order("started_at", { ascending: true });
             if (breakResult.error) console.warn("Break table is not ready yet; schedule loading continues:", breakResult.error.message);
             const recentBreaks = summarizeBreakRows(breakResult.data || []);
@@ -4037,18 +4040,17 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             {
                 // Schedule structure is read-only for Agents; sensitive audit and notification
                 // records remain restricted to managers.
-                const isManagerProfile = profile.role === "Supervisor" || profile.role === "Team Leader";
-                const scheduleResult = await supabase.from("schedule_state")
+                const scheduleResult = await supabase.from(isManagerProfile ? "schedule_state" : "schedule_state_public")
                     .select(isManagerProfile
                         ? "daily_supervisors,hourly_required_targets,wfm_config,audit_logs,notifications"
-                        : "daily_supervisors,hourly_required_targets,wfm_config")
+                        : "daily_supervisors,hourly_required_targets")
                     .eq("id", 1).maybeSingle();
                 if (scheduleResult.error) {
                     console.warn("Schedule summary could not be loaded for this account:", scheduleResult.error.message);
                 } else {
                     schedule = scheduleResult.data;
                 }
-                const splitResult = await supabase.from("shift_schedule_state")
+                const splitResult = await supabase.from(isManagerProfile ? "shift_schedule_state" : "shift_schedule_state_public")
                     .select("shift_code,daily_supervisors,hourly_required_targets");
                 if (splitResult.error) {
                     console.warn("Split schedule summary could not be loaded:", splitResult.error.message);
