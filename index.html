@@ -3144,7 +3144,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             if (!select) return;
             const selected = select.value;
             const linked = new Set(accounts.map(a => Number(a.employeeId)));
-            const available = employees.filter(e => !linked.has(Number(e.id))).slice().sort((a,b) => {
+            const available = employees.filter(e => !linked.has(Number(e.id)) && canManageEmployee(e)).slice().sort((a,b) => {
                 const p = n => String(n || '').trim().toLowerCase() === 'adel' ? 0 : String(n || '').trim().toLowerCase() === 'amjad' ? 1 : 2;
                 return p(a.name)-p(b.name) || Number(a.id)-Number(b.id);
             });
@@ -3181,14 +3181,16 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     <div class="flex items-center gap-2 flex-wrap">
                         <span class="px-2 py-0.5 rounded bg-slate-800 text-sky-300 font-bold">${escapeHtml(acc.role)}</span>
                         <span class="px-2 py-0.5 rounded ${acc.mustChangePassword ? 'bg-amber-950 text-amber-300' : 'bg-emerald-950 text-emerald-300'}">${acc.mustChangePassword ? 'بانتظار تغيير كلمة المرور' : 'الحساب مفعّل'}</span>
-                        <button onclick="resetEmployeePassword(${Number(acc.employeeId)})" class="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 border border-amber-500/30 font-bold hover:bg-amber-600/30">إعادة تعيين كلمة المرور</button>
+                        ${canManageEmployee(Number(acc.employeeId)) ? `<button onclick="resetEmployeePassword(${Number(acc.employeeId)})" class="px-2.5 py-1 rounded-lg bg-amber-600/20 text-amber-300 border border-amber-500/30 font-bold hover:bg-amber-600/30">إعادة تعيين كلمة المرور</button>` : '<span class="text-slate-500 text-xs">عرض فقط</span>'}
                     </div>
                 </div>
             `).join('');
         }
 
         async function resetEmployeePassword(employeeId) {
-            if (!isSupervisor()) return;
+            if (!isSupervisor() || !canManageEmployee(Number(employeeId))) {
+                showToast('لا تملك صلاحية إدارة حساب موظف من شفت آخر.', 'warning'); return;
+            }
             const employeeName = accounts.find(a => Number(a.employeeId) === Number(employeeId))?.employeeName || ('الموظف ' + employeeId);
             const password = document.getElementById('new-acc-password').value;
             if (password.length < 8) {
@@ -3218,8 +3220,8 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             const employeeId = Number(document.getElementById('new-acc-employee').value);
             const email = document.getElementById('new-acc-email').value.trim().toLowerCase();
             const temporaryPassword = document.getElementById('new-acc-password').value;
-            if (!employeeId || !employees.some(e => Number(e.id) === employeeId)) {
-                showToast('اختر موظفاً صحيحاً أولاً.', 'warning'); return;
+            if (!employeeId || !employees.some(e => Number(e.id) === employeeId) || !canManageEmployee(employeeId)) {
+                showToast('اختر موظفاً من الشفت المصرح لك بإدارته.', 'warning'); return;
             }
             if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
                 showToast('أدخل بريداً إلكترونياً صحيحاً.', 'warning'); return;
@@ -3281,7 +3283,9 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
         }
 
         async function createAllApprovedAccounts() {
-            if (!isSupervisor()) return;
+            if (!(currentSession?.role === 'Supervisor' && Number(currentSession.employeeId) === 19)) {
+                showToast('إنشاء الحسابات الجماعي متاح للمشرف العام فقط.', 'warning'); return;
+            }
             const temporaryPassword = document.getElementById('new-acc-password').value;
             if (temporaryPassword.length < 8) {
                 showToast('أدخل كلمة المرور المؤقتة الموحدة (8 أحرف على الأقل).', 'warning');
