@@ -1155,7 +1155,7 @@
         }
         function isSupervisor() { return currentSession && currentSession.role === 'Supervisor'; }
         function isAgentOnly() { return currentSession && currentSession.role === 'Agent'; }
-        function canSeeFullSchedule() { return isManager(); }
+        function canSeeFullSchedule() { return !!currentSession; }
 
         // Global read access; mutations are limited to the manager's assigned shift.
         function canManageShift(code) {
@@ -2624,6 +2624,7 @@
                     <td ${rowClickAttr} class="bg-slate-900 px-3 py-2 text-right border-l border-slate-800 ${canEdit ? 'cursor-pointer hover:text-sky-400' : ''}">
                         <div class="font-bold text-white">${escapeHtml(emp.name)} <span class="text-[10px] text-cyan-400 font-normal">(${escapeHtml(emp.skill || '')})</span></div>
                         <div class="text-[11px] text-slate-400">Shift ${escapeHtml(emp.shift)} • ${escapeHtml(emp.role)}</div>
+                        ${emp.onBreak ? `<div class="mt-1 inline-flex items-center gap-1 rounded-md bg-amber-500/15 border border-amber-400/30 px-2 py-0.5 text-[10px] font-black text-amber-300"><i data-lucide="coffee" class="w-3 h-3"></i> في استراحة الآن</div>` : ''}
                     </td>
                     ${cells}
                     <td class="bg-slate-900 px-3 py-2 border-r border-slate-800 font-extrabold text-emerald-400">${workDays}</td>
@@ -2642,7 +2643,7 @@
             const [yr, mo] = (picker.value || '2026-12').split('-').map(Number);
             const daysInMonth = new Date(yr, mo, 0).getDate();
 
-            grid.innerHTML = employees.slice().sort((a, b) => compareEmployeesByStartTime(a, b)).slice(0, 16).map(emp => {
+            grid.innerHTML = employees.slice().sort((a, b) => compareEmployeesByStartTime(a, b)).map(emp => {
                 let monthHours = 0;
                 let monthWorkDays = 0;
                 for (let day = 1; day <= daysInMonth; day++) {
@@ -3943,7 +3944,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 emp.breakUsedAt = item?.latestEndedAt || null;
             });
             if (currentSession?.role === "Agent") renderEmployeeBreakPanel();
-            if (currentSession && viewMode === "HOURLY") renderActiveView();
+            if (currentSession) renderActiveView();
             const hubModal = document.getElementById("wfm-hub-modal");
             if (hubModal && !hubModal.classList.contains("hidden") && isManager()) renderWfmHubContent();
         }
