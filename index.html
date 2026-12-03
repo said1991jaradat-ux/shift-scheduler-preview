@@ -1641,8 +1641,8 @@
                         </div>
                     </div>
                     <div class="flex items-center gap-2 shrink-0">
-                        ${req.status !== 'APPROVED' ? `<button onclick="decideLeaveRequest('${escapeHtml(req.id)}', 'APPROVED')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer">موافقة وحذف</button>` : ''}
-                        ${req.status !== 'REJECTED' ? `<button onclick="decideLeaveRequest('${escapeHtml(req.id)}', 'REJECTED')" class="px-3.5 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-500/40 font-bold cursor-pointer">رفض</button>` : ''}
+                        ${(employees.find(e => Number(e.id) === Number(req.employeeId)) || employees.find(e => e.name === req.employeeName)) && canManageEmployee(employees.find(e => Number(e.id) === Number(req.employeeId)) || employees.find(e => e.name === req.employeeName)) && req.status !== 'APPROVED' ? `<button onclick="decideLeaveRequest('${escapeHtml(req.id)}', 'APPROVED')" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold cursor-pointer">موافقة وحذف</button>` : ''}
+                        ${(employees.find(e => Number(e.id) === Number(req.employeeId)) || employees.find(e => e.name === req.employeeName)) && canManageEmployee(employees.find(e => Number(e.id) === Number(req.employeeId)) || employees.find(e => e.name === req.employeeName)) && req.status !== 'REJECTED' ? `<button onclick="decideLeaveRequest('${escapeHtml(req.id)}', 'REJECTED')" class="px-3.5 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 text-rose-200 border border-rose-500/40 font-bold cursor-pointer">رفض</button>` : ''}
                     </div>
                 </div>`;
             }).join('');
@@ -2453,12 +2453,14 @@
             };
 
             for (let h = 0; h < 24; h++) {
+                if (!canManageShift(shiftForHour(h))) continue;
                 const req = targets[h];
                 let count = simCount(h);
                 const isEveningOrNight = (h >= 8);
 
                 while (count < req) {
                     const candidate = simEmps.find(e => {
+                        if (!canManageEmployee(e)) return false;
                         if (Array.isArray(e.offDays) && e.offDays.includes(activeDayIndex)) return false;
                         if (['Amjad', 'Fadi', 'Hindi'].includes(e.name)) return false;
                         if (isEveningOrNight && e.shift === 'A') return false;
@@ -2698,14 +2700,12 @@
                                 <td class="p-2"><span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300">${escapeHtml(emp.status || 'نشط')}</span></td>
                                 <td class="p-2 font-mono text-amber-300">${escapeHtml(emp.leaveBalance || '14 / 10')}</td>
                                 <td class="p-2">
-                                    <button onclick="toggleEmployeeBreak(${emp.id})" class="px-2 py-1 rounded ${emp.onBreak ? 'bg-amber-500 text-slate-950 font-extrabold' : 'bg-slate-800 text-slate-300'} cursor-pointer">
-                                        ${emp.onBreak ? 'في استراحة' : 'خروج استراحة'}
-                                    </button>
+${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" class="px-2 py-1 rounded ${emp.onBreak ? 'bg-amber-500 text-slate-950 font-extrabold' : 'bg-slate-800 text-slate-300'} cursor-pointer">${emp.onBreak ? 'في استراحة' : 'خروج استراحة'}</button>` : '<span class="text-slate-500 text-xs">عرض فقط</span>'}
                                 </td>
                                 <td class="p-2 font-mono text-xs ${emp.onBreak ? 'text-amber-300' : 'text-slate-500'}">
                                     <span id="manager-break-timer-${emp.id}" data-break-start="${emp.onBreak && emp.breakStartedAt ? escapeHtml(emp.breakStartedAt) : ''}">${emp.onBreak && emp.breakStartedAt ? '...' : '—'}</span>
                                 </td>
-                                <td class="p-2"><button onclick="closeWfmHubModal(); openEditEmployeeModal(${emp.id});" class="text-sky-400 hover:underline font-bold cursor-pointer">تعديل</button></td>
+                                <td class="p-2">${canManageEmployee(emp) ? `<button onclick="closeWfmHubModal(); openEditEmployeeModal(${emp.id});" class="text-sky-400 hover:underline font-bold cursor-pointer">تعديل</button>` : '<span class="text-slate-500 text-xs">عرض فقط</span>'}</td>
                             </tr>`).join('')}
                         </tbody>
                     </table>
@@ -2907,6 +2907,9 @@
         }
 
         function logOperationalEmergency() {
+            if (!(currentSession?.role === 'Supervisor' && Number(currentSession.employeeId) === 19)) {
+                showToast('تسجيل الطوارئ العامة متاح للمشرف العام فقط.', 'warning'); return;
+            }
             const inp = document.getElementById('emergency-note-inp');
             const note = inp.value.trim();
             if (!note) return;
