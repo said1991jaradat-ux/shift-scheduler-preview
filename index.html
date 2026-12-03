@@ -1389,16 +1389,11 @@
             document.querySelectorAll('.agent-only').forEach(el => el.classList.toggle('hidden', !agentView));
             document.querySelectorAll('.full-view-only').forEach(el => el.classList.toggle('hidden', agentView));
 
-            if (agentView) {
-                viewMode = 'HOURLY';
-                document.getElementById('view-mode-switcher').classList.add('hidden');
-                document.getElementById('stats-kpi-bar').classList.add('hidden');
-                document.getElementById('agent-personal-card').classList.remove('hidden');
-            } else {
-                document.getElementById('view-mode-switcher').classList.remove('hidden');
-                document.getElementById('stats-kpi-bar').classList.remove('hidden');
-                document.getElementById('agent-personal-card').classList.add('hidden');
-            }
+            // All employees can view the complete schedule; only managers can edit it.
+            document.getElementById('view-mode-switcher').classList.remove('hidden');
+            document.getElementById('stats-kpi-bar').classList.remove('hidden');
+            document.getElementById('agent-personal-card').classList.toggle('hidden', !agentView);
+            document.querySelectorAll('.full-view-only').forEach(el => el.classList.remove('hidden'));
 
             const userBadge = document.getElementById('session-user-badge');
             const roleBadge = document.getElementById('session-role-badge');
@@ -4036,26 +4031,39 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             });
 
             let schedule = null;
-            if (profile.role === "Supervisor" || profile.role === "Team Leader") {
+            {
+                // Schedule structure is read-only for Agents; sensitive audit and notification
+                // records remain restricted to managers.
+                const isManagerProfile = profile.role === "Supervisor" || profile.role === "Team Leader";
                 const scheduleResult = await supabase.from("schedule_state")
-                    .select("daily_supervisors,hourly_required_targets,wfm_config,audit_logs,notifications").eq("id", 1).maybeSingle();
-                if (scheduleResult.error) throw scheduleResult.error;
-                schedule = scheduleResult.data;
-                const splitResult = await supabase.from("shift_schedule_state").select("shift_code,daily_supervisors,hourly_required_targets");
-                if (splitResult.error) throw splitResult.error;
-                (splitResult.data || []).forEach(row => {
-                    const start = row.shift_code === "A" ? 0 : (row.shift_code === "B" ? 8 : 16);
-                    weekDays.forEach(day => {
-                        if (!dailySupervisors[day.dayIndex]) dailySupervisors[day.dayIndex] = new Array(24).fill("");
-                        if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
-                        const sups = row.daily_supervisors?.[day.dayIndex] || [];
-                        const targets = row.hourly_required_targets?.[day.dayIndex] || [];
-                        for (let i = 0; i < 8; i++) {
-                            if (sups[i] !== undefined) dailySupervisors[day.dayIndex][start + i] = sups[i];
-                            if (targets[i] !== undefined) hourlyRequiredTargets[day.dayIndex][start + i] = targets[i];
-                        }
+                    .select(isManagerProfile
+                        ? "daily_supervisors,hourly_required_targets,wfm_config,audit_logs,notifications"
+                        : "daily_supervisors,hourly_required_targets,wfm_config")
+                    .eq("id", 1).maybeSingle();
+                if (scheduleResult.error) {
+                    console.warn("Schedule summary could not be loaded for this account:", scheduleResult.error.message);
+                } else {
+                    schedule = scheduleResult.data;
+                }
+                const splitResult = await supabase.from("shift_schedule_state")
+                    .select("shift_code,daily_supervisors,hourly_required_targets");
+                if (splitResult.error) {
+                    console.warn("Split schedule summary could not be loaded:", splitResult.error.message);
+                } else {
+                    (splitResult.data || []).forEach(row => {
+                        const start = row.shift_code === "A" ? 0 : (row.shift_code === "B" ? 8 : 16);
+                        weekDays.forEach(day => {
+                            if (!dailySupervisors[day.dayIndex]) dailySupervisors[day.dayIndex] = new Array(24).fill("");
+                            if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
+                            const sups = row.daily_supervisors?.[day.dayIndex] || [];
+                            const targets = row.hourly_required_targets?.[day.dayIndex] || [];
+                            for (let i = 0; i < 8; i++) {
+                                if (sups[i] !== undefined) dailySupervisors[day.dayIndex][start + i] = sups[i];
+                                if (targets[i] !== undefined) hourlyRequiredTargets[day.dayIndex][start + i] = targets[i];
+                            }
+                        });
                     });
-                });
+                }
                 schedule = { ...(schedule || {}), daily_supervisors: dailySupervisors, hourly_required_targets: hourlyRequiredTargets };
             }
 
