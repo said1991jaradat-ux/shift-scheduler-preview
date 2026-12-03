@@ -1145,6 +1145,22 @@
         function isAgentOnly() { return currentSession && currentSession.role === 'Agent'; }
         function canSeeFullSchedule() { return isManager(); }
 
+        // Global read access; mutations are limited to the manager's assigned shift.
+        function canManageShift(code) {
+            if (!isManager() || !['A','B','C'].includes(String(code))) return false;
+            const id = Number(currentSession.employeeId);
+            if (currentSession.role === 'Supervisor' && id === 19) return true;
+            if (currentSession.role === 'Supervisor' && id === 3) return code === 'A';
+            if (currentSession.role === 'Supervisor' && id === 34) return code === 'C';
+            const own = employees.find(e => Number(e.id) === id);
+            return currentSession.role === 'Team Leader' && own?.shift === code;
+        }
+        function canManageEmployee(empOrId) {
+            const emp = typeof empOrId === 'object' ? empOrId : employees.find(e => Number(e.id) === Number(empOrId));
+            return !!emp && canManageShift(emp.shift);
+        }
+        function shiftForHour(h) { return h < 8 ? 'A' : (h < 16 ? 'B' : 'C'); }
+
         function addAuditEntry(action, target, reason = '') {
             auditLogs.unshift({
                 id: 'AUD-' + Date.now() + '-' + Math.floor(Math.random() * 999),
@@ -1557,6 +1573,8 @@
             if (!isManager()) return;
             const req = leaveRequests.find(r => r.id === reqId);
             if (!req || req.status !== 'PENDING') return;
+            const targetEmployee = employees.find(e => Number(e.id) === Number(req.employeeId)) || employees.find(e => e.name === req.employeeName);
+            if (!targetEmployee || !canManageEmployee(targetEmployee)) { showToast('يمكنك معالجة طلبات موظفي شفتك فقط.', 'warning'); return; }
             req.status = decision;
             req.decidedBy = currentSession.employeeName;
             req.decidedAt = new Date().toISOString();
@@ -1915,7 +1933,8 @@
         }
 
         function updateSingleHourTarget(hourIdx, val) {
-            if (!isManager()) return;
+            if (!canManageShift(shiftForHour(hourIdx))) { showToast('لا تملك صلاحية تعديل احتياج هذا الشفت.', 'warning'); return; }
+            if (!hourlyRequiredTargets[activeDayIndex]) hourlyRequiredTargets[activeDayIndex] = new Array(24).fill(0);
             hourlyRequiredTargets[activeDayIndex][hourIdx] = Math.max(0, parseInt(val, 10) || 0);
             renderActiveView();
             saveStateToCloud();
@@ -2366,9 +2385,8 @@
         }
 
         function toggleEmployeeHour(empId, hourIdx) {
-            if (!isManager()) return;
-            const emp = employees.find(e => e.id === empId);
-            if (!emp) return;
+            const emp = employees.find(e => Number(e.id) === Number(empId));
+            if (!emp || !canManageEmployee(emp)) { showToast('يمكنك تعديل موظفي شفتك فقط.', 'warning'); return; }
             if (!emp.hourly[activeDayIndex]) emp.hourly[activeDayIndex] = new Array(24).fill(null);
             const current = emp.hourly[activeDayIndex][hourIdx];
             emp.hourly[activeDayIndex][hourIdx] = current ? null : emp.shift;
@@ -2378,7 +2396,7 @@
         }
 
         function cycleSupervisor(hourIdx) {
-            if (!isManager()) return;
+            if (!canManageShift(shiftForHour(hourIdx))) { showToast('لا تملك صلاحية تعديل إشراف هذا الشفت.', 'warning'); return; }
             const supPool = ['Amjad', 'Hindi', 'Fadi', 'Adel', 'Said', 'Awwad'];
             if (!dailySupervisors[activeDayIndex]) dailySupervisors[activeDayIndex] = new Array(24).fill('Amjad');
             const current = dailySupervisors[activeDayIndex][hourIdx];
@@ -2956,9 +2974,8 @@
         }
 
         function openEditEmployeeModal(empId) {
-            if (!isManager()) return;
-            const emp = employees.find(e => e.id === empId);
-            if (!emp) return;
+            const emp = employees.find(e => Number(e.id) === Number(empId));
+            if (!emp || !canManageEmployee(emp)) { showToast('يمكنك تعديل موظفي شفتك فقط.', 'warning'); return; }
 
             document.getElementById('emp-modal-title').innerHTML = `<i data-lucide="user-cog" class="w-5 h-5 text-amber-400"></i><span>تعديل مناوبات وساعات: ${escapeHtml(emp.name)}</span>`;
             document.getElementById('edit-emp-id').value = emp.id;
@@ -3005,6 +3022,15 @@
 
             if (editId) {
                 emp = employees.find(e => e.id === parseInt(editId, 10));
+                if (!emp || !canManageEmployee(emp) || (shift !== emp.shift && !canManageShift(shift))) {
+                    showToast('لا تملك صلاحية تعديل هذا الموظف أو نقله إلى الشفت المحدد.', 'warning'); return;
+                }
+            } else if (!canManageShift(shift)) {
+                showToast('يمكنك إضافة موظفين إلى شفتك فقط.', 'warning'); return;
+            }
+
+            if (editId) {
+                emp = employees.find(e => e.id === parseInt(editId, 10));
                 if (!emp) return;
                 emp.name = name; emp.empCode = empCode; emp.role = role; emp.skill = skill;
                 emp.status = status; emp.leaveBalance = leaveBalance; emp.shift = shift;
@@ -3038,6 +3064,7 @@
             const editId = parseInt(document.getElementById('edit-emp-id').value, 10);
             if (!editId) return;
             const emp = employees.find(e => e.id === editId);
+            if (!emp || !canManageEmployee(emp)) { showToast('لا تملك صلاحية حذف موظف من هذا الشفت.', 'warning'); return; }
             employees = employees.filter(e => e.id !== editId);
             addAuditEntry('حذف موظف', emp ? emp.name : String(editId), 'حذف من الجدول');
             closeEmployeeModal();
@@ -3941,13 +3968,26 @@
 
             let schedule = null;
             if (profile.role === "Supervisor" || profile.role === "Team Leader") {
-                const scheduleResult = await supabase
-                    .from("schedule_state")
-                    .select("daily_supervisors,hourly_required_targets,wfm_config,audit_logs,notifications")
-                    .eq("id", 1)
-                    .maybeSingle();
+                const scheduleResult = await supabase.from("schedule_state")
+                    .select("daily_supervisors,hourly_required_targets,wfm_config,audit_logs,notifications").eq("id", 1).maybeSingle();
                 if (scheduleResult.error) throw scheduleResult.error;
                 schedule = scheduleResult.data;
+                const splitResult = await supabase.from("shift_schedule_state").select("shift_code,daily_supervisors,hourly_required_targets");
+                if (splitResult.error) throw splitResult.error;
+                (splitResult.data || []).forEach(row => {
+                    const start = row.shift_code === "A" ? 0 : (row.shift_code === "B" ? 8 : 16);
+                    weekDays.forEach(day => {
+                        if (!dailySupervisors[day.dayIndex]) dailySupervisors[day.dayIndex] = new Array(24).fill("");
+                        if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
+                        const sups = row.daily_supervisors?.[day.dayIndex] || [];
+                        const targets = row.hourly_required_targets?.[day.dayIndex] || [];
+                        for (let i = 0; i < 8; i++) {
+                            if (sups[i] !== undefined) dailySupervisors[day.dayIndex][start + i] = sups[i];
+                            if (targets[i] !== undefined) hourlyRequiredTargets[day.dayIndex][start + i] = targets[i];
+                        }
+                    });
+                });
+                schedule = { ...(schedule || {}), daily_supervisors: dailySupervisors, hourly_required_targets: hourlyRequiredTargets };
             }
 
             const officialEmployeeNumbersVersion = "2026-12-official-employee-numbers-v1";
@@ -3957,7 +3997,7 @@
                 23: "1687", 36: "1728", 38: "1729", 37: "1730", 39: "1733",
                 27: "398", 28: "465", 32: "608", 16: "764", 15: "887", 18: "998"
             };
-            if (["Supervisor", "Team Leader"].includes(profile.role) &&
+            if (profile.role === "Supervisor" && Number(profile.employee_id) === 19 &&
                 schedule?.wfm_config?.officialEmployeeNumbersVersion !== officialEmployeeNumbersVersion) {
                 const numberedEmployees = employees
                     .filter(emp => officialEmployeeNumbers[Number(emp.id)])
@@ -3982,7 +4022,7 @@
             }
 
             const decemberScheduleVersion = "2026-12-uploaded-roster-v1";
-            if (["Supervisor", "Team Leader"].includes(profile.role) &&
+            if (profile.role === "Supervisor" && Number(profile.employee_id) === 19 &&
                 schedule?.wfm_config?.decemberScheduleVersion !== decemberScheduleVersion) {
                 const imported = window.buildDecember2026ImportPayload(employees, schedule);
                 const employeeRows = imported.employees.map(emp => {
@@ -4344,26 +4384,33 @@
             const session = window.getSupabaseSession();
             if (!session || !["Supervisor", "Team Leader"].includes(session.role)) return;
             try {
-                const employees = window.getSupabaseEmployees();
-                const employeeRows = employees.map(employee => {
+                const allEmployees = window.getSupabaseEmployees();
+                const allowed = ['A','B','C'].filter(canManageShift);
+                const rows = allEmployees.filter(e => allowed.includes(e.shift)).map(employee => {
                     const { id, ...employeeData } = employee;
                     return { id: Number(id), employee_data: employeeData };
                 });
-                const employeeSave = await supabase.from("employees")
-                    .upsert(employeeRows, { onConflict: "id" });
-                if (employeeSave.error) throw employeeSave.error;
-
+                if (rows.length) {
+                    const employeeSave = await supabase.from("employees").upsert(rows, { onConflict: "id" });
+                    if (employeeSave.error) throw employeeSave.error;
+                }
                 const state = window.getSupabaseScheduleState();
-                const scheduleSave = await supabase.from("schedule_state").upsert({
-                    id: 1,
-                    daily_supervisors: state.dailySupervisors,
-                    hourly_required_targets: state.hourlyRequiredTargets,
-                    wfm_config: state.wfmConfig,
-                    audit_logs: state.auditLogs.slice(0, 200),
-                    notifications: state.notifications.slice(0, 40),
-                    updated_at: new Date().toISOString()
-                }, { onConflict: "id" });
-                if (scheduleSave.error) throw scheduleSave.error;
+                for (const shiftCode of allowed) {
+                    const start = shiftCode === 'A' ? 0 : (shiftCode === 'B' ? 8 : 16);
+                    const makeSlice = source => Object.fromEntries(weekDays.map(day => [String(day.dayIndex), (source[day.dayIndex] || new Array(24).fill(0)).slice(start, start + 8)]));
+                    const result = await supabase.from("shift_schedule_state").upsert({
+                        shift_code: shiftCode,
+                        daily_supervisors: makeSlice(state.dailySupervisors),
+                        hourly_required_targets: makeSlice(state.hourlyRequiredTargets),
+                        updated_by: session.userId,
+                        updated_at: new Date().toISOString()
+                    }, { onConflict: "shift_code" });
+                    if (result.error) throw result.error;
+                }
+                if (session.role === "Supervisor" && Number(session.employeeId) === 19) {
+                    const configResult = await supabase.from("schedule_state").update({ wfm_config: state.wfmConfig, updated_at: new Date().toISOString() }).eq("id", 1);
+                    if (configResult.error) throw configResult.error;
+                }
                 document.getElementById("sync-text").textContent = "محفوظ في Supabase";
                 window.updateSupabaseSyncIndicator("saved");
             } catch (error) {
