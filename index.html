@@ -4512,6 +4512,8 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 }).format(new Date())
             };
         }
+        // Expose the clock helper to the main (non-module) schedule renderer.
+        window.getPalestineClockParts = getPalestineClockParts;
 
         function updateLiveClockAndAttendance() {
             const now = getPalestineClockParts();
