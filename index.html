@@ -1556,7 +1556,7 @@
         async function decideLeaveRequest(reqId, decision) {
             if (!isManager()) return;
             const req = leaveRequests.find(r => r.id === reqId);
-            if (!req) return;
+            if (!req || req.status !== 'PENDING') return;
             req.status = decision;
             req.decidedBy = currentSession.employeeName;
             req.decidedAt = new Date().toISOString();
@@ -1593,11 +1593,12 @@
         function renderLeavesCenterList() {
             const container = document.getElementById('leaves-requests-list');
             if (!container) return;
-            if (!leaveRequests.length) {
-                container.innerHTML = `<div class="rounded-2xl bg-slate-950 border border-slate-800 p-6 text-center text-slate-400">لا توجد طلبات إجازات مسجلة حالياً.</div>`;
+            const pendingRequests = leaveRequests.filter(req => req.status === 'PENDING');
+            if (!pendingRequests.length) {
+                container.innerHTML = `<div class="rounded-2xl bg-slate-950 border border-slate-800 p-6 text-center text-slate-400">لا توجد طلبات إجازات بانتظار القرار حالياً.</div>`;
                 return;
             }
-            container.innerHTML = leaveRequests.map(req => {
+            container.innerHTML = pendingRequests.map(req => {
                 const dayObj = weekDays.find(d => d.dayIndex === req.dayIndex);
                 const statusBadge = req.status === 'APPROVED'
                     ? `<span class="px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-extrabold">معتمد</span>`
