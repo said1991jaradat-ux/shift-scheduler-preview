@@ -2108,10 +2108,12 @@
             panel.classList.remove('hidden');
             const started = emp.breakStartedAt ? new Date(emp.breakStartedAt).getTime() : 0;
             const usedAt = emp.breakUsedAt ? new Date(emp.breakUsedAt).getTime() : 0;
-            const cooldownRemaining = usedAt ? (16 * 60 * 60 * 1000) - (Date.now() - usedAt) : 0;
-            const breakAlreadyUsed = !active && cooldownRemaining > 0;
             const elapsed = started ? Math.max(0, Math.floor((Date.now() - started) / 1000)) : 0;
-            const remaining = Math.max(0, 1800 - elapsed);
+            const usedBeforeCurrent = Number(emp.breakUsedSeconds || 0);
+            const totalUsed = usedBeforeCurrent + (active ? elapsed : 0);
+            const remaining = Math.max(0, 1800 - totalUsed);
+            const cooldownRemaining = usedAt ? (16 * 60 * 60 * 1000) - (Date.now() - usedAt) : 0;
+            const breakAlreadyUsed = !active && totalUsed >= 1800 && cooldownRemaining > 0;
             const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
             const ss = String(remaining % 60).padStart(2, '0');
             const exceeded = active && elapsed >= 1800;
@@ -2119,12 +2121,12 @@
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <div class="font-black text-white text-base">حالتي التشغيلية</div>
-                        <div class="text-xs mt-1 ${active ? (exceeded ? 'text-rose-300' : 'text-amber-300') : (breakAlreadyUsed ? 'text-amber-300' : 'text-emerald-300')}">${active ? (exceeded ? 'انتهت مدة الاستراحة — ما زلت في الاستراحة' : 'أنت في استراحة') : (breakAlreadyUsed ? 'استخدمت استراحتك؛ يمكنك بدء استراحة جديدة بعد مرور 16 ساعة' : 'أنت متاح لاستقبال الاتصالات')}</div>
-                        ${active ? `<div id="employee-break-countdown" data-break-start="${escapeHtml(emp.breakStartedAt || '')}" class="font-mono text-2xl font-black mt-2 ${exceeded ? 'text-rose-300' : 'text-amber-300'}">${exceeded ? '+' + String(Math.floor((elapsed-1800)/60)).padStart(2,'0') + ':' + String((elapsed-1800)%60).padStart(2,'0') : mm + ':' + ss}</div><div id="employee-break-countdown-label" class="text-[11px] text-slate-400"> ${exceeded ? 'الوقت المتجاوز' : 'الوقت المتبقي من 30 دقيقة'} </div>` : ''}
+                        <div class="text-xs mt-1 ${active ? (exceeded ? 'text-rose-300' : 'text-amber-300') : (breakAlreadyUsed ? 'text-amber-300' : 'text-emerald-300')}">${active ? (remaining <= 0 ? 'اكتملت 30 دقيقة — أنهِ الاستراحة' : 'أنت في استراحة') : (breakAlreadyUsed ? 'اكتملت استراحتك؛ يمكنك أخذ استراحة جديدة بعد مرور 16 ساعة' : (remaining < 1800 ? 'لديك رصيد استراحة متبقٍ' : 'أنت متاح لاستقبال الاتصالات'))}</div>
+                        ${active ? `<div id="employee-break-countdown" data-break-start="${escapeHtml(emp.breakStartedAt || '')}" data-break-used="${usedBeforeCurrent}" class="font-mono text-2xl font-black mt-2 ${remaining <= 0 ? 'text-rose-300' : 'text-amber-300'}">${mm + ':' + ss}</div><div id="employee-break-countdown-label" class="text-[11px] text-slate-400">الوقت المتبقي من رصيد الـ30 دقيقة</div>` : ''}
                     </div>
                     ${active ? `<button onclick="endOwnBreak()" class="px-5 py-3 rounded-xl font-extrabold text-sm bg-emerald-600 hover:bg-emerald-500 text-white">إنهاء الاستراحة والعودة متاح</button>` : (breakAlreadyUsed ? '' : `<button onclick="startOwnBreak()" class="px-5 py-3 rounded-xl font-extrabold text-sm bg-amber-500 hover:bg-amber-400 text-slate-950">بدء استراحة (30 دقيقة)</button>`)}
                 </div>
-                <p class="text-[11px] text-slate-400 mt-3">استراحة واحدة فقط خلال كل 16 ساعة. يجب إنهاء الاستراحة يدويًا؛ لا تعود الحالة إلى «متاح» تلقائيًا.</p>
+                <p class="text-[11px] text-slate-400 mt-3">رصيد الاستراحة 30 دقيقة يُستهلك على مراحل. إذا أوقفت الاستراحة قبل اكتمالها، يمكنك استكمال الرصيد المتبقي لاحقًا. بعد استهلاك 30 دقيقة كاملة يبدأ حظر الاستراحة لمدة 16 ساعة من وقت الإنهاء.</p>
             `;
         }
 
@@ -3793,6 +3795,23 @@
             if (activeProfile && activeUserId) startRealtimeSync(activeProfile);
         });
 
+        function summarizeBreakRows(rows) {
+            const byEmployee = new Map();
+            (rows || []).forEach(row => {
+                const employeeId = Number(row.employee_id);
+                const item = byEmployee.get(employeeId) || { usedSeconds: 0, latestEndedAt: null, activeRow: null };
+                if (!row.ended_at) {
+                    if (!item.activeRow) item.activeRow = row;
+                } else {
+                    const duration = Math.max(0, Math.floor((new Date(row.ended_at).getTime() - new Date(row.started_at).getTime()) / 1000));
+                    item.usedSeconds += duration;
+                    if (!item.latestEndedAt || new Date(row.ended_at).getTime() > new Date(item.latestEndedAt).getTime()) item.latestEndedAt = row.ended_at;
+                }
+                byEmployee.set(employeeId, item);
+            });
+            return byEmployee;
+        }
+
         let breakRefreshTimer = null;
         async function refreshBreakSessionsOnly() {
             if (!activeProfile || !activeUserId) return;
@@ -3802,14 +3821,15 @@
                 .or(`ended_at.gte.${cooldownStart},ended_at.is.null`)
                 .order("started_at", { ascending: false });
             if (result.error) { console.warn("Break-only refresh failed:", result.error); return; }
-            const recent = new Map();
-            (result.data || []).forEach(row => { if (!recent.has(Number(row.employee_id))) recent.set(Number(row.employee_id), row); });
+            const recent = summarizeBreakRows(result.data || []);
             employees.forEach(emp => {
-                const row = recent.get(Number(emp.id));
-                emp.onBreak = !!(row && !row.ended_at);
-                emp.breakStartedAt = emp.onBreak ? row.started_at : null;
-                emp.breakSessionId = emp.onBreak ? row.id : null;
-                emp.breakUsedAt = row?.ended_at || row?.started_at || null;
+                const item = recent.get(Number(emp.id));
+                const row = item?.activeRow;
+                emp.onBreak = !!row;
+                emp.breakStartedAt = row?.started_at || null;
+                emp.breakSessionId = row?.id || null;
+                emp.breakUsedSeconds = item?.usedSeconds || 0;
+                emp.breakUsedAt = item?.latestEndedAt || null;
             });
             if (currentSession?.role === "Agent") renderEmployeeBreakPanel();
             if (currentSession && viewMode === "HOURLY") renderActiveView();
@@ -3889,16 +3909,15 @@
                 .or(`ended_at.gte.${breakCooldownStart},ended_at.is.null`)
                 .order("started_at", { ascending: false });
             if (breakResult.error) console.warn("Break table is not ready yet; schedule loading continues:", breakResult.error.message);
-            const recentBreaks = new Map();
-            (breakResult.data || []).forEach(row => {
-                if (!recentBreaks.has(Number(row.employee_id))) recentBreaks.set(Number(row.employee_id), row);
-            });
+            const recentBreaks = summarizeBreakRows(breakResult.data || []);
             employees.forEach(emp => {
-                const session = recentBreaks.get(Number(emp.id));
-                emp.onBreak = !!(session && !session.ended_at);
-                emp.breakStartedAt = emp.onBreak ? session.started_at : null;
-                emp.breakSessionId = emp.onBreak ? session.id : null;
-                emp.breakUsedAt = session?.ended_at || session?.started_at || null;
+                const item = recentBreaks.get(Number(emp.id));
+                const session = item?.activeRow;
+                emp.onBreak = !!session;
+                emp.breakStartedAt = session?.started_at || null;
+                emp.breakSessionId = session?.id || null;
+                emp.breakUsedSeconds = item?.usedSeconds || 0;
+                emp.breakUsedAt = item?.latestEndedAt || null;
             });
 
             let schedule = null;
@@ -4172,18 +4191,19 @@
             if (!emp) return { ok:false, message:"لم يتم العثور على سجل الموظف." };
             if (emp.onBreak) return { ok:false, message:"أنت بالفعل في استراحة." };
             const cooldownStart = new Date(Date.now() - 16 * 60 * 60 * 1000).toISOString();
-            const { data: recentBreak, error: recentBreakError } = await supabase.from("employee_break_sessions")
-                .select("id,started_at,ended_at")
+            const { data: recentBreakRows, error: recentBreakError } = await supabase.from("employee_break_sessions")
+                .select("id,employee_id,started_at,ended_at")
                 .eq("employee_id", Number(employeeId))
                 .or(`ended_at.gte.${cooldownStart},ended_at.is.null`)
-                .order("started_at", { ascending: false })
-                .limit(1)
-                .maybeSingle();
-            if (recentBreakError) return { ok:false, message:"تعذر التحقق من استحقاق الاستراحة." };
-            if (recentBreak) {
-                emp.breakUsedAt = recentBreak.ended_at || recentBreak.started_at;
+                .order("started_at", { ascending: false });
+            if (recentBreakError) return { ok:false, message:"تعذر التحقق من رصيد الاستراحة." };
+            const usage = summarizeBreakRows(recentBreakRows || []).get(Number(employeeId)) || { usedSeconds:0, latestEndedAt:null, activeRow:null };
+            emp.breakUsedSeconds = usage.usedSeconds;
+            emp.breakUsedAt = usage.latestEndedAt;
+            if (usage.activeRow) return { ok:false, message:"لديك استراحة نشطة بالفعل." };
+            if (usage.usedSeconds >= 1800 && usage.latestEndedAt && Date.now() - new Date(usage.latestEndedAt).getTime() < 16 * 60 * 60 * 1000) {
                 renderEmployeeBreakPanel();
-                return { ok:false, message:"يمكنك أخذ استراحة واحدة فقط خلال 16 ساعة. لم يمر 16 ساعة على استراحتك السابقة." };
+                return { ok:false, message:"استهلكت رصيد الاستراحة الكامل (30 دقيقة). يمكنك استخدام رصيد جديد بعد مرور 16 ساعة من إنهاء الاستراحة." };
             }
             const todayIndex = new Date().getDay();
             const todayHours = emp.hourly?.[todayIndex] || [];
@@ -4192,7 +4212,7 @@
             }
 
             // Optimistic UI: start the visible timer immediately while the database confirms it.
-            const previous = { onBreak:emp.onBreak, breakStartedAt:emp.breakStartedAt, breakSessionId:emp.breakSessionId };
+            const previous = { onBreak:emp.onBreak, breakStartedAt:emp.breakStartedAt, breakSessionId:emp.breakSessionId, breakUsedSeconds:emp.breakUsedSeconds, breakUsedAt:emp.breakUsedAt };
             const startedAt = new Date().toISOString();
             emp.onBreak = true;
             emp.breakStartedAt = startedAt;
@@ -4341,16 +4361,15 @@
             const started = new Date(node.dataset.breakStart || "").getTime();
             if (!Number.isFinite(started) || !started) return;
             const elapsed = Math.max(0, Math.floor((Date.now() - started) / 1000));
-            const remaining = Math.max(0, 1800 - elapsed);
+            const usedBeforeCurrent = Number(node.dataset.breakUsed || 0);
+            const remaining = Math.max(0, 1800 - usedBeforeCurrent - elapsed);
             const fmt = n => String(n).padStart(2, "0");
-            const exceeded = elapsed >= 1800;
-            node.textContent = exceeded
-                ? "+" + fmt(Math.floor((elapsed - 1800) / 60)) + ":" + fmt((elapsed - 1800) % 60)
-                : fmt(Math.floor(remaining / 60)) + ":" + fmt(remaining % 60);
-            node.classList.toggle("text-rose-300", exceeded);
-            node.classList.toggle("text-amber-300", !exceeded);
+            const exhausted = remaining <= 0;
+            node.textContent = fmt(Math.floor(remaining / 60)) + ":" + fmt(remaining % 60);
+            node.classList.toggle("text-rose-300", exhausted);
+            node.classList.toggle("text-amber-300", !exhausted);
             const label = document.getElementById("employee-break-countdown-label");
-            if (label) label.textContent = exceeded ? "الوقت المتجاوز" : "الوقت المتبقي من 30 دقيقة";
+            if (label) label.textContent = exhausted ? "اكتمل رصيد الاستراحة — أنهِ الاستراحة" : "الوقت المتبقي من رصيد الـ30 دقيقة";
         }
 
         function updateManagerBreakTimers() {
