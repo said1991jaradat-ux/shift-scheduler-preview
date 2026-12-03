@@ -843,7 +843,7 @@
                 <div class="grid sm:grid-cols-3 gap-3">
                     <div>
                         <label class="block font-bold text-slate-300 mb-1">المهارة الرئيسية:</label>
-                        <select id="emp-skill-input" disabled class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-cyan-200 focus:outline-none">
+                        <select id="emp-skill-input" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-cyan-200 focus:outline-none">
                             <option value="Technical Support">Technical Support</option>
                             <option value="Customer Service">Customer Service</option>
                             <option value="Sales">Sales</option>
@@ -3056,7 +3056,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
 
             const empCode = document.getElementById('emp-code-input').value.trim();
             const role = document.getElementById('emp-role-input').value;
-            const skill = 'Technical Support';
+            const skill = document.getElementById('emp-skill-input').value;
             const status = document.getElementById('emp-status-input').value;
             const leaveBalance = document.getElementById('emp-leave-bal-input').value.trim() || '14 / 10';
             const shift = document.getElementById('emp-shift-input').value;
