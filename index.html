@@ -2535,7 +2535,7 @@
             let headHTML = `<tr><th class="sticky bg-slate-950 px-4 py-3 text-right font-extrabold text-slate-200 border-l border-slate-800 min-w-[180px]">اسم الموظف / الشفت</th>`;
             const weekDates = getSelectedWeekDates();
             weekDates.forEach(d => {
-                headHTML += `<th class="px-2 py-3 border-l border-slate-800/70 min-w-[85px] text-slate-200 font-extrabold">${escapeHtml(d.ar)}<div class="text-[10px] text-sky-300">${String(d.date.getDate()).padStart(2,'0')}/12</div></th>`;
+                headHTML += `<th class="px-2 py-3 border-l border-slate-800/70 min-w-[85px] text-slate-200 font-extrabold">${escapeHtml(d.ar)}<div class="text-[10px] text-sky-300">${String(d.date.getDate()).padStart(2,'0')}/${String(d.date.getMonth()+1).padStart(2,'0')}</div></th>`;
             });
             headHTML += `<th class="bg-slate-950 px-3 py-3 border-r border-slate-800 text-slate-200">أيام الدوام</th>
                 <th class="bg-slate-950 px-3 py-3 border-r border-slate-800 text-sky-300">إجمالي الساعات</th>
