@@ -2921,12 +2921,25 @@
         }
 
         async function createScheduleSnapshot() {
+            const allowedShifts = ['A','B','C'].filter(canManageShift);
+            if (!allowedShifts.length) return;
+            const shiftCode = allowedShifts.length === 3 ? 'ALL' : allowedShifts[0];
+            const snapshotData = {
+                employees: JSON.parse(JSON.stringify(employees.filter(emp => allowedShifts.includes(emp.shift)))),
+                dailySupervisors: {},
+                hourlyRequiredTargets: {},
+                shiftCode
+            };
+            weekDays.forEach(day => {
+                snapshotData.dailySupervisors[day.dayIndex] = (dailySupervisors[day.dayIndex] || new Array(24).fill('')).map((v,h) => allowedShifts.includes(shiftForHour(h)) ? v : null);
+                snapshotData.hourlyRequiredTargets[day.dayIndex] = (hourlyRequiredTargets[day.dayIndex] || new Array(24).fill(0)).map((v,h) => allowedShifts.includes(shiftForHour(h)) ? v : null);
+            });
             const snapshot = {
                 id: 'SNP-' + Date.now(),
-                label: `نسخة جدول — ${weekDays.find(d => d.dayIndex === activeDayIndex)?.ar || ''}`,
+                label: `نسخة جدول ${shiftCode} — ${weekDays.find(d => d.dayIndex === activeDayIndex)?.ar || ''}`,
                 by: currentSession ? currentSession.employeeName : 'Sup',
                 createdAt: new Date().toISOString(),
-                data: JSON.parse(JSON.stringify({ employees, dailySupervisors, hourlyRequiredTargets }))
+                data: snapshotData
             };
             scheduleSnapshots.unshift(snapshot);
             if (scheduleSnapshots.length > 20) scheduleSnapshots = scheduleSnapshots.slice(0, 20);
@@ -2941,9 +2954,25 @@
         function restoreScheduleSnapshot(snapId) {
             const snap = scheduleSnapshots.find(s => s.id === snapId);
             if (!snap || !snap.data) return;
-            employees = JSON.parse(JSON.stringify(snap.data.employees));
-            dailySupervisors = JSON.parse(JSON.stringify(snap.data.dailySupervisors));
-            hourlyRequiredTargets = JSON.parse(JSON.stringify(snap.data.hourlyRequiredTargets));
+            const allowedShifts = ['A','B','C'].filter(canManageShift);
+            const snapshotShifts = snap.data.shiftCode === 'ALL' ? allowedShifts : [snap.data.shiftCode].filter(code => allowedShifts.includes(code));
+            if (!snapshotShifts.length) { showToast('هذه النسخة لا تخص الشفت المسموح لك بإدارته.', 'warning'); return; }
+            const ids = new Set((snap.data.employees || []).filter(emp => snapshotShifts.includes(emp.shift)).map(emp => Number(emp.id)));
+            employees = employees.filter(emp => !ids.has(Number(emp.id)));
+            employees.push(...JSON.parse(JSON.stringify((snap.data.employees || []).filter(emp => snapshotShifts.includes(emp.shift)))));
+            weekDays.forEach(day => {
+                if (!dailySupervisors[day.dayIndex]) dailySupervisors[day.dayIndex] = new Array(24).fill('');
+                if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
+                snapshotShifts.forEach(code => {
+                    const start = code === 'A' ? 0 : (code === 'B' ? 8 : 16);
+                    for (let h = start; h < start + 8; h++) {
+                        const sup = snap.data.dailySupervisors?.[day.dayIndex]?.[h];
+                        const target = snap.data.hourlyRequiredTargets?.[day.dayIndex]?.[h];
+                        if (sup !== undefined && sup !== null) dailySupervisors[day.dayIndex][h] = sup;
+                        if (target !== undefined && target !== null) hourlyRequiredTargets[day.dayIndex][h] = target;
+                    }
+                });
+            });
             weekDays.forEach(day => {
                 if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
                 hourlyRequiredTargets[day.dayIndex][0] = 5;
@@ -4318,6 +4347,7 @@
             if (!session) return { ok:false, message:"انتهت الجلسة." };
             if (!byManager && Number(session.employeeId) !== Number(employeeId)) return { ok:false, message:"لا يمكنك إنهاء استراحة موظف آخر." };
             if (byManager && !["Supervisor","Team Leader"].includes(session.role)) return { ok:false, message:"هذه العملية للمشرف وقائد الفريق فقط." };
+            if (byManager && !canManageEmployee(employeeId)) return { ok:false, message:"لا تملك صلاحية إدارة استراحة موظف من شفت آخر." };
             const { data: active, error: findError } = await supabase.from("employee_break_sessions")
                 .select("id").eq("employee_id", Number(employeeId)).is("ended_at", null)
                 .order("started_at", { ascending:false }).limit(1).maybeSingle();
@@ -4384,6 +4414,11 @@
         };
 
         window.supabaseUpdateLeaveRequest = async request => {
+            const targetEmployee = employees.find(e => Number(e.id) === Number(request.employeeId))
+                || employees.find(e => e.name === request.employeeName);
+            if (!targetEmployee || !canManageEmployee(targetEmployee)) {
+                return { ok: false, message: "لا تملك صلاحية معالجة طلب إجازة هذا الشفت." };
+            }
             const { error } = await supabase.from("leave_requests")
                 .update({ request_data: request })
                 .eq("request_id", request.id);
