@@ -408,8 +408,14 @@
                     </div>
                     <div class="flex flex-wrap items-center gap-3 text-xs">
                         <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
-                            <span class="text-slate-400">ساعات اليوم: </span>
+                            <span class="text-slate-400">الدوام المطلوب بعد التعديل: </span>
                             <span id="agent-day-hours" class="font-black text-emerald-300">0 س</span>
+                        </div>
+                        <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+                            <span class="text-slate-400">الدوام المجدول: </span><span id="agent-base-day-hours" class="font-black text-sky-300">0 س</span>
+                        </div>
+                        <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+                            <span class="text-slate-400">المغادرة المحتسبة: </span><span id="agent-departure-hours" class="font-black text-amber-300">0 س</span>
                         </div>
                         <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
                             <span class="text-slate-400">إجمالي الأسبوع: </span>
@@ -657,6 +663,12 @@
 
                 <div class="grid sm:grid-cols-2 gap-3">
                     <div>
+                        <label class="block font-bold text-slate-300 mb-1">نوع الطلب:</label>
+                        <select id="leave-request-kind" onchange="toggleLeaveRequestTypeFields()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold">
+                            <option value="leave">إجازة يوم كامل</option><option value="departure">مغادرة مبكرة</option>
+                        </select>
+                    </div>
+                    <div id="leave-type-wrap">
                         <label class="block font-bold text-slate-300 mb-1">نوع الإجازة:</label>
                         <select id="leave-type-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white font-bold">
                             <option value="إجازة سنوية">إجازة سنوية</option>
@@ -664,6 +676,13 @@
                             <option value="إجازة اضطرارية">إجازة اضطرارية</option>
                             <option value="إجازة بدون راتب">إجازة بدون راتب</option>
                         </select>
+                    </div>
+                    <div id="departure-duration-wrap" class="hidden">
+                        <label class="block font-bold text-slate-300 mb-1">مدة المغادرة:</label>
+                        <select id="leave-departure-minutes" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-amber-300 font-bold">
+                            <option value="30">30 دقيقة</option><option value="60">ساعة</option><option value="90">ساعة ونصف</option><option value="120">ساعتان</option><option value="150">ساعتان ونصف</option><option value="180">3 ساعات</option>
+                        </select>
+                        <p class="text-[10px] text-slate-400 mt-1">الحد الأدنى 30 دقيقة والحد الأعلى 3 ساعات في اليوم.</p>
                     </div>
                     <div>
                         <label class="block font-bold text-slate-300 mb-1">المشرف المباشر:</label>
@@ -928,8 +947,11 @@
                     </div>
                     <div id="emp-day-departure-wrap" class="hidden">
                         <label class="block font-bold text-slate-300 mb-1">وقت المغادرة:</label>
-                        <select id="emp-day-departure-slot" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-amber-300 font-mono"></select>
-                        <p class="text-[11px] text-slate-400 mt-1">سيبقى الموظف مجدولًا حتى الوقت المحدد، وتُزال الساعات اللاحقة في هذا اليوم فقط.</p>
+                        <div class="grid grid-cols-2 gap-2">
+                            <select id="emp-day-departure-slot" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-amber-300 font-mono"></select>
+                            <select id="emp-day-departure-minute" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-amber-300 font-mono"><option value="0">:00</option><option value="30">:30</option></select>
+                        </div>
+                        <p class="text-[11px] text-slate-400 mt-1">مدة المغادرة من 30 دقيقة إلى 3 ساعات، مع دعم نصف الساعة.</p>
                     </div>
                     <div>
                         <label class="block font-bold text-slate-300 mb-1">الملاحظات / السبب:</label>
@@ -1683,6 +1705,9 @@
             document.getElementById('leave-day-select').value = String(activeDayIndex);
             syncLeaveDateWithDay();
             document.getElementById('leave-reason-input').value = '';
+            document.getElementById('leave-request-kind').value = 'leave';
+            document.getElementById('leave-departure-minutes').value = '30';
+            toggleLeaveRequestTypeFields();
             document.getElementById('leave-backup-input').value = '';
             document.getElementById('leave-attachment-input').value = '';
 
@@ -1698,52 +1723,48 @@
 
         function closeLeaveRequestModal() { document.getElementById('leave-request-modal').classList.add('hidden'); }
 
+        function toggleLeaveRequestTypeFields() {
+            const kind = document.getElementById('leave-request-kind')?.value || 'leave';
+            document.getElementById('leave-type-wrap')?.classList.toggle('hidden', kind !== 'leave');
+            document.getElementById('departure-duration-wrap')?.classList.toggle('hidden', kind !== 'departure');
+        }
+
         async function submitLeaveRequest() {
             if (!currentSession) return;
             syncLeaveDayWithDate();
             const emp = findCurrentAgentEmployee();
             const empName = emp ? emp.name : currentSession.employeeName;
-            const empShift = emp ? emp.shift : 'A';
-            const dayIdx = parseInt(document.getElementById('leave-day-select').value, 10);
-            const dateStr = document.getElementById('leave-date-input').value || getNextDateForDayIndex(dayIdx);
-            const leaveType = document.getElementById('leave-type-select').value;
+            const dateStr = document.getElementById('leave-date-input').value;
+            if (!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(String(dateStr || ''))) { showToast('اختر تاريخًا صحيحًا ضمن جدول ديسمبر 2026.', 'warning'); return; }
+            const dayIdx = new Date(dateStr + 'T12:00:00').getDay();
+            const requestType = document.getElementById('leave-request-kind')?.value || 'leave';
+            const durationMinutes = requestType === 'departure' ? Number(document.getElementById('leave-departure-minutes')?.value || 0) : 0;
+            const scheduledMinutes = emp ? getEmployeeScheduledMinutesForDate(emp, dateStr, dayIdx, true) : 0;
+            if (requestType === 'departure' && (!Number.isInteger(durationMinutes) || durationMinutes < 30 || durationMinutes > 180 || durationMinutes > scheduledMinutes)) {
+                showToast('مدة المغادرة يجب أن تكون من 30 دقيقة إلى 3 ساعات وألا تتجاوز دوام اليوم.', 'warning'); return;
+            }
+            const leaveType = requestType === 'departure' ? 'مغادرة مبكرة' : document.getElementById('leave-type-select').value;
             const directSupervisor = document.getElementById('leave-supervisor-select').value;
             const backupName = document.getElementById('leave-backup-input').value.trim() || 'غير محدد';
             const attachment = document.getElementById('leave-attachment-input').value.trim() || 'لا يوجد';
             const reason = document.getElementById('leave-reason-input').value.trim() || '---';
-
-            const currentDayHours = emp && emp.hourly[dayIdx] ? emp.hourly[dayIdx].filter(h => h !== null).length : 0;
-
             const newReq = {
                 id: 'LR-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
-                employeeName: empName,
-                employeeId: Number(currentSession.employeeId),
-                shift: empShift,
-                dayIndex: dayIdx,
-                date: dateStr,
-                leaveType,
-                directSupervisor,
-                backupName,
-                attachment,
-                reason,
-                removedHours: currentDayHours,
-                status: 'PENDING',
-                createdAt: new Date().toISOString(),
-                decidedBy: null,
-                decidedAt: null
+                requestType, durationMinutes, employeeName: empName,
+                employeeId: Number(currentSession.employeeId), shift: emp ? emp.shift : 'A',
+                dayIndex: dayIdx, date: dateStr, leaveType, directSupervisor,
+                backupName, attachment, reason,
+                removedHours: requestType === 'departure' ? durationMinutes / 60 : scheduledMinutes / 60,
+                status: 'PENDING', createdAt: new Date().toISOString(), decidedBy: null, decidedAt: null
             };
-
-            if (!window.supabaseCreateLeaveRequest) { showToast('خدمة الإجازات غير متاحة حالياً.', 'warning'); return; }
+            if (!window.supabaseCreateLeaveRequest) { showToast('خدمة الطلبات غير متاحة حالياً.', 'warning'); return; }
             const saved = await window.supabaseCreateLeaveRequest(newReq);
-            if (!saved?.ok) { showToast(saved?.message || 'تعذر حفظ طلب الإجازة.', 'warning'); return; }
-            leaveRequests.unshift(newReq);
-            saveLeaveRequests();
-            addNotification('طلب إجازة جديد', `قدّم (${empName}) طلب ${leaveType} ليوم ${dateStr} للمشرف (${directSupervisor}).`, 'MANAGERS');
-            addAuditEntry('تقديم طلب إجازة', empName, `${leaveType} — ${dateStr}`);
-            closeLeaveRequestModal();
-            renderActiveView();
-            saveStateToCloud();
-            showToast(`تم إرسال طلب الإجازة إلى المشرف المباشر (${directSupervisor}) بنجاح.`, 'success');
+            if (!saved?.ok) { showToast(saved?.message || 'تعذر حفظ الطلب.', 'warning'); return; }
+            leaveRequests.unshift(newReq); saveLeaveRequests();
+            addNotification('طلب جديد بانتظار الموافقة', `قدّم (${empName}) طلب ${leaveType} بتاريخ ${dateStr} للمشرف (${directSupervisor}).`, 'MANAGERS');
+            addAuditEntry('تقديم طلب ' + leaveType, empName, `${dateStr} — ${requestType === 'departure' ? durationMinutes + ' دقيقة' : 'يوم كامل'}`);
+            closeLeaveRequestModal(); renderActiveView();
+            showToast(`تم إرسال طلب ${leaveType} إلى المشرف المباشر (${directSupervisor}).`, 'success');
         }
 
         function removeEmployeeFromDaySchedule(empName, dayIdx) {
@@ -1770,31 +1791,45 @@
             if (!isManager()) return;
             const req = leaveRequests.find(r => r.id === reqId);
             if (!req || req.status !== 'PENDING') return;
-            const targetEmployee = employees.find(e => Number(e.id) === Number(req.employeeId)) || employees.find(e => e.name === req.employeeName);
-            if (!targetEmployee || !canManageEmployee(targetEmployee)) { showToast('يمكنك معالجة طلبات موظفي شفتك فقط.', 'warning'); return; }
-            req.status = decision;
-            req.decidedBy = currentSession.employeeName;
-            req.decidedAt = new Date().toISOString();
-
-            const dayObj = weekDays.find(d => d.dayIndex === req.dayIndex);
+            const emp = employees.find(e => Number(e.id) === Number(req.employeeId)) || employees.find(e => e.name === req.employeeName);
+            if (!emp || !canManageEmployee(emp)) { showToast('يمكنك معالجة طلبات موظفي شفتك فقط.', 'warning'); return; }
+            const dateKey = String(req.date || '');
+            if (!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(dateKey)) { showToast('تاريخ الطلب غير صالح.', 'warning'); return; }
+            const dayIndex = new Date(dateKey + 'T12:00:00').getDay();
+            const next = { ...req, status: decision, decidedBy: currentSession.employeeName, decidedAt: new Date().toISOString() };
+            const saved = window.supabaseUpdateLeaveRequest ? await window.supabaseUpdateLeaveRequest(next) : {ok:false};
+            if (!saved?.ok) { showToast(saved?.message || 'تعذر تحديث الطلب.', 'warning'); return; }
             if (decision === 'APPROVED') {
-                const actualRemoved = removeEmployeeFromDaySchedule(req.employeeName, req.dayIndex);
-                if (actualRemoved > 0) req.removedHours = actualRemoved;
-                addNotification('اعتماد إجازة', `تمت الموافقة على إجازة (${req.employeeName}) ليوم ${dayObj ? dayObj.ar : ''}.`, 'Agent', employees.find(e => e.name === req.employeeName)?.id || null);
-                addAuditEntry('اعتماد إجازة', req.employeeName, `حذف ${req.removedHours} ساعات من ${dayObj ? dayObj.ar : ''}`);
-                showToast(`تمت الموافقة على إجازة (${req.employeeName}) وحذفه من جدول الدوام.`, 'success');
+                if (!emp.dayAdjustments || typeof emp.dayAdjustments !== 'object') emp.dayAdjustments = {};
+                if (next.requestType === 'departure') {
+                    const mins = Number(next.durationMinutes || 0);
+                    const base = Array.isArray(emp.hourly?.[dayIndex]) ? emp.hourly[dayIndex] : [];
+                    const scheduled = base.filter(v => v !== null && v !== undefined && v !== false && v !== '').length * 60;
+                    if (!Number.isInteger(mins) || mins < 30 || mins > 180 || mins > scheduled) {
+                        await window.supabaseUpdateLeaveRequest({ ...next, status:'PENDING', decidedBy:null, decidedAt:null });
+                        showToast('تغيّر جدول الموظف ولا يمكن اعتماد مدة المغادرة المطلوبة.', 'warning'); return;
+                    }
+                    let remaining = mins, departureSlot = 23, departureMinute = 0;
+                    for (let slot=23; slot>=0 && remaining>0; slot--) {
+                        if (base[slot] === null || base[slot] === undefined || base[slot] === false || base[slot] === '') continue;
+                        departureSlot = slot;
+                        if (remaining >= 60) remaining -= 60;
+                        else { departureMinute = 60 - remaining; remaining = 0; }
+                    }
+                    emp.dayAdjustments[dateKey] = { type:'departure', departureSlot, departureMinute, departureMinutes:mins, note:next.reason || 'مغادرة معتمدة', updatedAt:new Date().toISOString(), updatedBy:currentSession.employeeName };
+                } else {
+                    emp.dayAdjustments[dateKey] = { type:'leave', departureSlot:null, departureMinute:0, departureMinutes:0, note:next.reason || next.leaveType || 'إجازة معتمدة', updatedAt:new Date().toISOString(), updatedBy:currentSession.employeeName };
+                }
+                addNotification('اعتماد ' + (next.requestType === 'departure' ? 'مغادرة' : 'إجازة'), `تم اعتماد طلب (${req.employeeName}) بتاريخ ${dateKey}.`, 'Agent', emp.id);
+                addAuditEntry('اعتماد طلب', req.employeeName, `${dateKey} — ${next.requestType === 'departure' ? next.durationMinutes + ' دقيقة' : 'إجازة يوم كامل'}`);
+                showToast('تم اعتماد الطلب وتطبيقه على التاريخ المحدد فقط.', 'success');
             } else {
-                addNotification('رفض إجازة', `تم رفض طلب إجازة (${req.employeeName}) ليوم ${dayObj ? dayObj.ar : ''}.`, 'Agent', employees.find(e => e.name === req.employeeName)?.id || null);
-                addAuditEntry('رفض إجازة', req.employeeName, `رفض طلب ${req.date}`);
-                showToast(`تم رفض طلب الإجازة الخاص بـ (${req.employeeName}).`, 'info');
+                addNotification('رفض الطلب', `تم رفض طلب (${req.employeeName}) بتاريخ ${dateKey}.`, 'Agent', emp.id);
+                addAuditEntry('رفض طلب', req.employeeName, 'رفض الطلب بتاريخ ' + dateKey);
+                showToast('تم رفض الطلب دون تعديل جدول الدوام.', 'info');
             }
-
-            const saved = window.supabaseUpdateLeaveRequest ? await window.supabaseUpdateLeaveRequest(req) : {ok:false};
-            if (!saved?.ok) { showToast(saved?.message || 'تعذر تحديث حالة طلب الإجازة في قاعدة البيانات.', 'warning'); return; }
-            saveLeaveRequests();
-            renderLeavesCenterList();
-            renderActiveView();
-            saveStateToCloud();
+            Object.assign(req,next); saveLeaveRequests(); renderLeavesCenterList(); renderActiveView();
+            if (typeof saveStateToCloud === 'function') saveStateToCloud();
         }
 
         function openLeavesCenterModal() {
@@ -1857,7 +1892,7 @@
                 r.status !== 'APPROVED' && r.status !== 'REJECTED'
             );
             if (!mine.length) {
-                listEl.innerHTML = `<div class="text-slate-400">لم تقم بتقديم أي طلب إجازة بعد.</div>`;
+                listEl.innerHTML = `<div class="text-slate-400">لا توجد طلبات إجازة أو مغادرة قيد الانتظار.</div>`;
                 return;
             }
             listEl.innerHTML = mine.map(r => {
@@ -1870,7 +1905,7 @@
 
                 return `<div class="flex flex-wrap items-center justify-between gap-2 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
                     <div>
-                        <strong class="text-white">${escapeHtml(dayObj ? dayObj.ar : '')} (${escapeHtml(r.date)})</strong> — ${escapeHtml(r.leaveType)}
+                        <strong class="text-white">${escapeHtml(dayObj ? dayObj.ar : '')} (${escapeHtml(r.date)})</strong> — ${escapeHtml(r.requestType==='departure' ? 'مغادرة مبكرة ('+(Number(r.durationMinutes||0)/60)+' ساعة)' : r.leaveType)}
                         <span class="text-slate-400">(${escapeHtml(r.reason)})</span>
                     </div>
                     <div>${pill}</div>
@@ -2160,10 +2195,10 @@
         }
 
         function getHourStaffCount(dayIdx, h, empList = employees, dateKey = getDateKeyForDayIndex(dayIdx)) {
-            let count = empList.filter(e => {
-                const hours = getEmployeeHoursForDate(e, dateKey, dayIdx);
-                return hours[h] !== null && hours[h] !== undefined;
-            }).length;
+            let count = empList.reduce((sum,e) => {
+                const hours=getEmployeeHoursForDate(e,dateKey,dayIdx);
+                return sum+(hours[h]==='HALF'?0.5:(hours[h]!==null&&hours[h]!==undefined?1:0));
+            },0);
             if (h >= 16 && getEffectiveSupervisorName(dayIdx, h, dateKey)) count += 1;
             return count;
         }
@@ -2297,6 +2332,8 @@
             const titleEl = document.getElementById('agent-personal-title');
             const metaEl = document.getElementById('agent-personal-meta');
             const dayHrsEl = document.getElementById('agent-day-hours');
+            const baseDayHrsEl = document.getElementById('agent-base-day-hours');
+            const departureHrsEl = document.getElementById('agent-departure-hours');
             const weekHrsEl = document.getElementById('agent-week-hours');
             const statusEl = document.getElementById('agent-day-status');
             const dayObj = weekDays.find(d => d.dayIndex === activeDayIndex);
@@ -2305,6 +2342,8 @@
                 titleEl.textContent = `${currentSession.employeeName} — يوم ${dayObj ? dayObj.ar : ''}`;
                 metaEl.textContent = '';
                 dayHrsEl.textContent = '0 س';
+                if (baseDayHrsEl) baseDayHrsEl.textContent = '0 س';
+                if (departureHrsEl) departureHrsEl.textContent = '0 س';
                 weekHrsEl.textContent = '0 س';
                 statusEl.textContent = 'غير مدرج في جدول المناوبات';
                 renderAgentMyLeaves();
@@ -2312,20 +2351,24 @@
             }
 
             const activeDateKey = getActiveScheduleDateKey();
-            const dayHrs = getEmployeeHoursForDate(emp, activeDateKey, activeDayIndex).filter(x => x !== null).length;
-            const weekHrs = getSelectedWeekDates().reduce((acc, d) => acc + getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(x => x !== null).length, 0);
-
+            const baseDayMinutes = getEmployeeScheduledMinutesForDate(emp, activeDateKey, activeDayIndex, true);
+            const adjustedDayMinutes = getEmployeeScheduledMinutesForDate(emp, activeDateKey, activeDayIndex);
+            const departureMinutes = Math.max(0, baseDayMinutes - adjustedDayMinutes);
+            const dayHrs = adjustedDayMinutes / 60;
+            const weekHrs = getSelectedWeekDates().reduce((acc,d)=>acc+getEmployeeScheduledMinutesForDate(emp,d.dateKey,d.dayIndex)/60,0);
             const dayAdjustment = getEmployeeDayAdjustment(emp, activeDateKey);
             titleEl.textContent = `${emp.name} (Shift ${emp.shift}) — يوم ${dayObj ? dayObj.ar : ''}`;
             metaEl.textContent = `الرقم الوظيفي: ${emp.empCode || '---'} • المهارة: ${emp.skill || '---'} • رصيد الإجازات (سنوي/مرضي): ${emp.leaveBalance || '14 / 10'}` +
                 (dayAdjustment?.note ? ' • ملاحظة إدارية: ' + dayAdjustment.note : '');
             dayHrsEl.textContent = `${dayHrs} س`;
+            if (baseDayHrsEl) baseDayHrsEl.textContent = `${baseDayMinutes/60} س`;
+            if (departureHrsEl) departureHrsEl.textContent = `${departureMinutes/60} س`;
             weekHrsEl.textContent = `${weekHrs} س`;
             statusEl.textContent = dayAdjustment?.type === 'leave'
-                ? 'إجازة إدارية لهذا اليوم'
+                ? 'إجازة لهذا التاريخ'
                 : dayAdjustment?.type === 'departure'
-                    ? 'مغادرة مبكرة ' + (hourSlots[Number(dayAdjustment.departureSlot)] || '')
-                    : (dayHrs > 0 ? `مداوم (${dayHrs} ساعات)` : 'إجازة (Off)');
+                    ? 'مغادرة مبكرة — ' + (Number(dayAdjustment.departureMinutes || 0) / 60) + ' ساعة'
+                    : (dayHrs > 0 ? `دوام مطلوب (${dayHrs} ساعة)` : 'إجازة (Off)');
             renderAgentMyLeaves();
         }
 
@@ -2348,6 +2391,8 @@
             if (typeSelect) typeSelect.value = adjustment?.type || 'none';
             if (noteInput) noteInput.value = adjustment?.note || '';
             if (departureSelect) departureSelect.value = String(adjustment?.departureSlot ?? Math.min(23, Number(emp.startSlot || 0) + 4));
+            const minuteSelect=document.getElementById('emp-day-departure-minute');
+            if(minuteSelect) minuteSelect.value=String(adjustment?.departureMinute===30?30:0);
             toggleEmployeeDayAdjustmentFields();
         }
 
@@ -2401,9 +2446,26 @@
             if (adjustment.type === 'departure') {
                 const cutoff = Number(adjustment.departureSlot);
                 if (!Number.isInteger(cutoff) || cutoff < 0 || cutoff > 24) return base;
-                return base.map((value, slot) => slot >= cutoff ? null : value);
+                const effective = base.slice();
+                let remaining = Number(adjustment.departureMinutes);
+                if (!Number.isFinite(remaining)) remaining = base.reduce((sum,value,slot) => sum + (slot >= cutoff && value !== null && value !== undefined && value !== false && value !== '' ? 60 : 0),0);
+                remaining = Math.max(0,Math.min(180,remaining));
+                for (let slot=effective.length-1;slot>=0 && remaining>0;slot--) {
+                    const value=effective[slot];
+                    if (value===null || value===undefined || value===false || value==='') continue;
+                    if (remaining>=60) { effective[slot]=null; remaining-=60; }
+                    else if (remaining>=30) { effective[slot]='HALF'; remaining-=30; }
+                }
+                return effective;
             }
             return base;
+        }
+
+        function getEmployeeScheduledMinutesForDate(emp,dateKey,dayIndex=null,includeBase=false) {
+            const index=dayIndex===null?new Date(String(dateKey)+'T12:00:00').getDay():Number(dayIndex);
+            const base=Array.isArray(emp?.hourly?.[index])?emp.hourly[index]:[];
+            if(includeBase) return base.reduce((sum,value)=>sum+(value!==null&&value!==undefined&&value!==false&&value!==''?60:0),0);
+            return getEmployeeHoursForDate(emp,dateKey,index).reduce((sum,value)=>sum+(value==='HALF'?30:(value!==null&&value!==undefined&&value!==false&&value!==''?60:0)),0);
         }
 
         function getEmployeeHoursForActiveDay(emp, dayIndex = activeDayIndex) {
@@ -2415,7 +2477,8 @@
             if (adjustment?.type !== 'departure') return null;
             const cutoff = Number(adjustment.departureSlot);
             if (!Number.isInteger(cutoff) || cutoff < 0 || cutoff > 23) return null;
-            const totalMinutes = 8 * 60 + cutoff * 60;
+            const minuteOffset = Number(adjustment.departureMinute) === 30 ? 30 : 0;
+            const totalMinutes = 8 * 60 + cutoff * 60 + minuteOffset;
             const dayOffset = Math.floor(totalMinutes / (24 * 60));
             const minuteOfDay = totalMinutes % (24 * 60);
             const date = new Date(String(dateKey) + 'T12:00:00Z');
@@ -2918,7 +2981,7 @@
             workingEmployees.forEach(emp => {
                 const dayHours = getEmployeeHoursForDate(emp, activeDateKey, activeDayIndex);
                 const dayAdjustment = getEmployeeDayAdjustment(emp, activeDateKey);
-                const totalHrs = dayHours.filter(x => x !== null).length;
+                const totalHrs = getEmployeeScheduledMinutesForDate(emp, activeDateKey, activeDayIndex) / 60;
                 const utilPct = Math.min(100, Math.round((totalHrs / 8) * 100));
                 const isRecalled = Boolean(emp.recalledOff && emp.recalledOff[activeDayIndex]);
                 const nameBg = isRecalled ? 'bg-red-600 text-white' : (emp.highlighted ? 'sup-row-style' : 'bg-white text-slate-900');
@@ -2940,7 +3003,7 @@
                     const cellClass = shiftVal ? (isRecalled ? 'recalled-off-cell' : getShiftCellBg(emp.shift)) : 'bg-white text-transparent';
                     const cellClickAttr = (canEditEmp && !dayAdjustment) ? `onclick="toggleEmployeeHour(${emp.id}, ${hIdx})"` : '';
                     bodyHTML += `<td ${cellClickAttr} title="${escapeHtml(emp.name)} - ${escapeHtml(hourSlots[hIdx])}"
-                        class="hour-cell ${showLiveHour && hIdx === liveHourIndex ? 'ring-2 ring-inset ring-amber-500 ' + (shiftVal ? 'bg-emerald-200 text-emerald-950 font-black' : 'bg-amber-50') : ''} ${canEditEmp ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal ? escapeHtml(emp.name) : ''}</td>`;
+                        class="hour-cell ${showLiveHour && hIdx === liveHourIndex ? 'ring-2 ring-inset ring-amber-500 ' + (shiftVal ? 'bg-emerald-200 text-emerald-950 font-black' : 'bg-amber-50') : ''} ${canEditEmp ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal === 'HALF' ? '½ ' + escapeHtml(emp.name) : (shiftVal ? escapeHtml(emp.name) : '')}</td>`;
                 });
 
                 bodyHTML += `<td class="${isRecalled ? 'bg-red-100 text-red-900' : 'bg-white text-slate-900'} py-1 border-l border-slate-300 font-extrabold">${totalHrs}</td>
@@ -3754,6 +3817,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             const adjustmentType = document.getElementById('emp-day-adjustment-type').value || 'none';
             const adjustmentNote = document.getElementById('emp-day-adjustment-note').value.trim();
             const departureSlot = Number(document.getElementById('emp-day-departure-slot').value);
+            const departureMinute = Number(document.getElementById('emp-day-departure-minute')?.value || 0);
 
             const editId = document.getElementById('edit-emp-id').value;
             let emp;
@@ -3792,10 +3856,12 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 if (adjustmentType === 'departure') {
                     const adjustmentDayIndex = new Date(adjustmentDate + 'T12:00:00').getDay();
                     const baseHours = emp.hourly?.[adjustmentDayIndex] || [];
-                    const workedBefore = baseHours.some((value, index) => value && index < departureSlot);
-                    const scheduledAfter = baseHours.some((value, index) => value && index >= departureSlot);
-                    if (!workedBefore || !scheduledAfter) {
-                        showToast('وقت المغادرة يجب أن يقع داخل ساعات دوام الموظف في التاريخ المحدد.', 'warning');
+                    const workedBefore = baseHours.some((value,index)=>value&&index<departureSlot);
+                    const scheduledAtOrAfter = baseHours.some((value,index)=>value&&index>=departureSlot);
+                    const departureMinutes = baseHours.reduce((sum,value,index)=>sum+(value&&index>departureSlot?60:0),0)
+                        + (baseHours[departureSlot] ? (departureMinute===30?30:60) : 0);
+                    if (!workedBefore || !scheduledAtOrAfter || departureMinutes<30 || departureMinutes>180) {
+                        showToast('مدة المغادرة يجب أن تكون بين 30 دقيقة و3 ساعات، وأن تقع داخل دوام الموظف.', 'warning');
                         return;
                     }
                 }
@@ -3810,6 +3876,11 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     emp.dayAdjustments[adjustmentDate] = {
                         type: adjustmentType,
                         departureSlot: adjustmentType === 'departure' ? departureSlot : null,
+                        departureMinute: adjustmentType === 'departure' ? departureMinute : 0,
+                        departureMinutes: adjustmentType === 'departure'
+                            ? (emp.hourly?.[new Date(adjustmentDate+'T12:00:00').getDay()] || []).reduce((sum,value,index)=>sum+(value&&index>departureSlot?60:0),0)
+                              + ((emp.hourly?.[new Date(adjustmentDate+'T12:00:00').getDay()] || [])[departureSlot] ? (departureMinute===30?30:60) : 0)
+                            : 0,
                         note: adjustmentNote,
                         updatedAt: new Date().toISOString(),
                         updatedBy: currentSession?.employeeName || 'المشرف'
@@ -4616,6 +4687,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             queueNotificationRealtimeRefresh();
             const channel = supabase.channel("shift-scheduler-live-" + profile.id + "-" + Date.now())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
+                .on("postgres_changes", { event: "*", schema: "public", table: "employee_day_schedule_actions" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_state" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "leave_requests" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "user_notifications" }, () => queueNotificationRealtimeRefresh())
@@ -4905,7 +4977,7 @@ function showLoginError(message) {
             // schedule table, not through the private employee_data JSON payload.
             const dayActionsResult = await supabase
                 .from("employee_day_schedule_actions")
-                .select("employee_id,schedule_date,action_type,departure_slot");
+                .select("employee_id,schedule_date,action_type,departure_slot,departure_minutes");
             if (dayActionsResult.error) throw dayActionsResult.error;
             employees.forEach(emp => {
                 const actions = (dayActionsResult.data || []).filter(row => Number(row.employee_id) === Number(emp.id));
@@ -4914,7 +4986,8 @@ function showLoginError(message) {
                     merged[String(row.schedule_date)] = {
                         ...(merged[String(row.schedule_date)] || {}),
                         type: row.action_type,
-                        departureSlot: row.departure_slot === null ? null : Number(row.departure_slot)
+                        departureSlot: row.departure_slot === null ? null : Number(row.departure_slot),
+                        departureMinutes: Number(row.departure_minutes || 0)
                     };
                 });
                 emp.dayAdjustments = merged;
