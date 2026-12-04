@@ -1378,6 +1378,30 @@
             showToast('تم تحديث كلمة المرور بنجاح.', 'success');
         }
 
+        // Return the current operational date (08:00 to 07:59) in Asia/Hebron.
+        function getPalestineOperationalDateKey() {
+            const now = new Date();
+            const dateParts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Hebron', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).formatToParts(now);
+            const part = key => dateParts.find(item => item.type === key)?.value || '';
+            const hourParts = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Hebron', hour: '2-digit', hourCycle: 'h23'
+            }).formatToParts(now);
+            const hour = Number(hourParts.find(item => item.type === 'hour')?.value || 0);
+            const utcDate = new Date(Date.UTC(Number(part('year')), Number(part('month')) - 1, Number(part('day'))));
+            if (hour < 8) utcDate.setUTCDate(utcDate.getUTCDate() - 1);
+            return utcDate.toISOString().slice(0, 10);
+        }
+
+        function setScheduleToSystemDate() {
+            const dateKey = getPalestineOperationalDateKey();
+            selectedScheduleDate = dateKey;
+            activeDayIndex = new Date(dateKey + 'T12:00:00Z').getUTCDay();
+            const picker = document.getElementById('schedule-date-picker');
+            if (picker) picker.value = dateKey;
+        }
+
         function enterAuthenticatedShell() {
             // Open every session on the current operational date in Palestine time.
             setScheduleToSystemDate();
@@ -4553,30 +4577,6 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 if (error.code === "42501") showLoginError("رفضت قاعدة البيانات الحفظ بسبب الصلاحيات (RLS).");
             }
         };
-
-        // Return the current operational date (08:00 to 07:59) in Asia/Hebron.
-        function getPalestineOperationalDateKey() {
-            const now = new Date();
-            const dateParts = new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Asia/Hebron', year: 'numeric', month: '2-digit', day: '2-digit'
-            }).formatToParts(now);
-            const part = key => dateParts.find(item => item.type === key)?.value || '';
-            const hourParts = new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'Asia/Hebron', hour: '2-digit', hourCycle: 'h23'
-            }).formatToParts(now);
-            const hour = Number(hourParts.find(item => item.type === 'hour')?.value || 0);
-            const utcDate = new Date(Date.UTC(Number(part('year')), Number(part('month')) - 1, Number(part('day'))));
-            if (hour < 8) utcDate.setUTCDate(utcDate.getUTCDate() - 1);
-            return utcDate.toISOString().slice(0, 10);
-        }
-
-        function setScheduleToSystemDate() {
-            const dateKey = getPalestineOperationalDateKey();
-            selectedScheduleDate = dateKey;
-            activeDayIndex = new Date(dateKey + 'T12:00:00Z').getUTCDay();
-            const picker = document.getElementById('schedule-date-picker');
-            if (picker) picker.value = dateKey;
-        }
 
         // Clock and scheduled attendance indicator use Palestine local time.
         function getPalestineClockParts() {
