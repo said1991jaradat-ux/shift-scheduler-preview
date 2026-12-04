@@ -609,6 +609,7 @@
                 <div class="flex flex-wrap items-center gap-1.5">
                     <button id="hub-tab-directory" onclick="switchWfmHubTab('directory')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-sky-600 text-white cursor-pointer">ملفات الموظفين والمهارات</button>
                     <button id="hub-tab-wfm" onclick="switchWfmHubTab('wfm')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 hover:text-white cursor-pointer">توقع الاحتياج والاستراحات والطوارئ</button>
+                    <button id="hub-tab-breaks" onclick="switchWfmHubTab('breaks')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 hover:text-white cursor-pointer">جدولة البريكات</button>
                     <button id="hub-tab-analytics" onclick="switchWfmHubTab('analytics')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 hover:text-white cursor-pointer">مركز التقارير وسجل التعديلات</button>
                     <button id="hub-tab-snapshots" onclick="switchWfmHubTab('snapshots')" class="px-3 py-1.5 rounded-xl text-xs font-extrabold bg-slate-800 text-slate-300 hover:text-white cursor-pointer">نسخ الجداول والنسخ الاحتياطي</button>
                 </div>
@@ -1131,6 +1132,8 @@
         let notifications = [];
         let scheduleSnapshots = [];
         let breakHistory = [];
+        let breakScheduleItems = [];
+        let breakScheduleEvents = [];
         let wfmConfig = {
             callVolume: 420,
             ahtSec: 240,
@@ -2211,6 +2214,33 @@
             renderActiveView();
         }
 
+        function palestineDateTimeToIso(dateKey,timeText){
+            const [y,m,d]=dateKey.split('-').map(Number),[hh,mm]=timeText.split(':').map(Number),target=Date.UTC(y,m-1,d,hh,mm);let guess=target;
+            for(let i=0;i<3;i++){const p=new Intl.DateTimeFormat('en-GB',{timeZone:'Asia/Hebron',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(new Date(guess));const v=k=>Number(p.find(x=>x.type===k)?.value||0);guess+=target-Date.UTC(v('year'),v('month')-1,v('day'),v('hour'),v('minute'));}
+            return new Date(guess).toISOString();
+        }
+        async function loadBreakScheduleData(dateKey=getPalestineOperationalDateKey()){
+            if(!window.supabaseClient)return;const q=await window.supabaseClient.from('break_schedule_items').select('schedule_date,employee_id,planned_start_at,is_exempt,exception_note,updated_at').eq('schedule_date',dateKey);if(q.error)throw q.error;
+            breakScheduleItems=breakScheduleItems.filter(x=>x.schedule_date!==dateKey).concat(q.data||[]);
+            if(isManager()){const e=await window.supabaseClient.from('break_schedule_events').select('id,schedule_date,actor_employee_id,first_employee_id,second_employee_id,first_old_start,second_old_start,created_at').eq('schedule_date',dateKey).order('created_at',{ascending:false}).limit(50);if(!e.error)breakScheduleEvents=breakScheduleEvents.filter(x=>x.schedule_date!==dateKey).concat(e.data||[]);}
+            renderEmployeeBreakPanel();
+        }
+        function changeBreakScheduleDate(v){if(!v)return;selectedScheduleDate=v;activeDayIndex=new Date(v+'T12:00:00Z').getUTCDay();loadBreakScheduleData(v).then(renderWfmHubContent).catch(e=>showToast('تعذر تحميل المواعيد: '+e.message,'warning'));}
+        async function saveBreakSchedule(){
+            if(!isManager())return;const dateKey=document.getElementById('break-schedule-date')?.value||selectedScheduleDate,day=new Date(dateKey+'T12:00:00Z').getUTCDay(),[h,m]=String(document.getElementById('break-schedule-start')?.value||'17:00').split(':').map(Number);
+            const roster=employees.filter(emp=>(emp.hourly?.[day]||[]).some(v=>v!==null&&v!==undefined&&v!==false&&v!=='')&&canManageEmployee(emp)).sort((a,b)=>compareEmployeesByStartTime(a,b,day));
+            const rows=roster.map((emp,i)=>{const exempt=document.getElementById('break-exempt-'+emp.id)?.checked||false,minutes=h*60+m+i*30,auto=String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0'),time=document.getElementById('break-time-'+emp.id)?.value||auto;return {schedule_date:dateKey,employee_id:Number(emp.id),planned_start_at:exempt?null:palestineDateTimeToIso(dateKey,time),is_exempt:exempt,exception_note:document.getElementById('break-note-'+emp.id)?.value?.trim()||null,updated_by:currentSession.userId,updated_at:new Date().toISOString()};});
+            if(!rows.length){showToast('لا يوجد موظفون ضمن صلاحيتك لهذا اليوم.','warning');return;}
+            const {error}=await window.supabaseClient.from('break_schedule_items').upsert(rows,{onConflict:'schedule_date,employee_id'});if(error){showToast('تعذر حفظ المواعيد: '+error.message,'warning');return;}
+            await loadBreakScheduleData(dateKey);addAuditEntry('اعتماد جدول الاستراحات',dateKey,'توزيع حسب ترتيب الدوام مع مراعاة الاستثناءات');renderWfmHubContent();showToast('تم حفظ مواعيد الاستراحات.','success');
+        }
+        async function swapBreakWith(id){
+            if(!id){showToast('اختر الموظف الذي تريد التبديل معه.','warning');return;}
+            const {error}=await window.supabaseClient.rpc('swap_employee_break_schedule',{p_schedule_date:getPalestineOperationalDateKey(),p_other_employee_id:Number(id)});
+            if(error){showToast(error.message||'تعذر تبديل الموعد.','warning');return;}
+            await loadBreakScheduleData();showToast('تم تبديل الموعد مباشرة.','success');
+        }
+        window.applyBreakSchedulingData=(items,events)=>{breakScheduleItems=Array.isArray(items)?items:[];breakScheduleEvents=Array.isArray(events)?events:[];if(currentSession){renderEmployeeBreakPanel();if(isManager()&&!document.getElementById('wfm-hub-modal')?.classList.contains('hidden'))renderWfmHubContent();}};
         function renderEmployeeBreakPanel() {
             const panel = document.getElementById('employee-break-panel');
             if (!panel || !currentSession) {
@@ -2223,6 +2253,8 @@
             const todayHours = emp.hourly?.[todayIndex] || [];
             const scheduledToday = todayHours.some(value => value !== null && value !== undefined && value !== false && value !== '');
             const active = !!emp.onBreak;
+            const opDate=getPalestineOperationalDateKey();
+            const planned=breakScheduleItems.find(x=>x.schedule_date===opDate&&Number(x.employee_id)===Number(emp.id));
             // Hide the break controls on weekly off days and approved leave days.
             if (!scheduledToday && !active) { panel.classList.add('hidden'); return; }
             panel.classList.remove('hidden');
@@ -2234,6 +2266,11 @@
             const remaining = Math.max(0, 1800 - totalUsed);
             const cooldownRemaining = usedAt ? (16 * 60 * 60 * 1000) - (Date.now() - usedAt) : 0;
             const breakAlreadyUsed = !active && totalUsed >= 1800 && cooldownRemaining > 0;
+            const plannedAt=planned?.planned_start_at?new Date(planned.planned_start_at).getTime():0;
+            const plannedClock=plannedAt?new Date(plannedAt).toLocaleTimeString('en-GB',{timeZone:'Asia/Hebron',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):'';
+            const waiting=plannedAt>Date.now();
+            const until= Math.max(0,plannedAt-Date.now());
+            const countdown=ms=>{const n=Math.ceil(ms/1000);return [Math.floor(n/3600),Math.floor(n%3600/60),n%60].map(v=>String(v).padStart(2,'0')).join(':');};
             const mm = String(Math.floor(remaining / 60)).padStart(2, '0');
             const ss = String(remaining % 60).padStart(2, '0');
             const exceeded = active && elapsed >= 1800;
@@ -2244,13 +2281,18 @@
                         <div class="text-xs mt-1 ${active ? (exceeded ? 'text-rose-300' : 'text-amber-300') : (breakAlreadyUsed ? 'text-amber-300' : 'text-emerald-300')}">${active ? (remaining <= 0 ? 'اكتملت 30 دقيقة — أنهِ الاستراحة' : 'أنت في استراحة') : (breakAlreadyUsed ? 'اكتملت استراحتك؛ يمكنك أخذ استراحة جديدة بعد مرور 16 ساعة' : (remaining < 1800 ? 'لديك رصيد استراحة متبقٍ' : 'أنت متاح لاستقبال الاتصالات'))}</div>
                         ${active ? `<div id="employee-break-countdown" data-break-start="${escapeHtml(emp.breakStartedAt || '')}" data-break-used="${usedBeforeCurrent}" class="font-mono text-2xl font-black mt-2 ${remaining <= 0 ? 'text-rose-300' : 'text-amber-300'}">${mm + ':' + ss}</div><div id="employee-break-countdown-label" class="text-[11px] text-slate-400">الوقت المتبقي من رصيد الـ30 دقيقة</div>` : ''}
                     </div>
-                    ${active ? `<button onclick="endOwnBreak()" class="px-5 py-3 rounded-xl font-extrabold text-sm bg-emerald-600 hover:bg-emerald-500 text-white">إنهاء الاستراحة والعودة متاح</button>` : (breakAlreadyUsed ? '' : `<button onclick="startOwnBreak()" class="px-5 py-3 rounded-xl font-extrabold text-sm bg-amber-500 hover:bg-amber-400 text-slate-950">بدء استراحة (30 دقيقة)</button>`)}
+                    ${active ? `<button onclick="endOwnBreak()" class="px-5 py-3 rounded-xl font-extrabold text-sm bg-emerald-600 hover:bg-emerald-500 text-white">إنهاء الاستراحة والعودة متاح</button>` : (breakAlreadyUsed ? '' : (planned?.is_exempt ? '<span class="text-amber-300">مستثنى من التسلسل — راجع المشرف</span>' : (waiting ? `<span class="text-sky-300 font-bold">موعدك ${plannedClock} — متبقٍ ${countdown(until)}</span>` : `<button onclick="startOwnBreak()" class="px-5 py-3 rounded-xl font-extrabold text-sm bg-amber-500 hover:bg-amber-400 text-slate-950">بدء استراحة (30 دقيقة)</button>`)))}
                 </div>
+                ${plannedAt ? `<p class="text-[11px] text-sky-300 mt-2">موعدك المقرر ${plannedClock}. لا تبدأ الاستراحة تلقائيًا؛ اضغط زر البدء عند حلول الموعد.</p>` : ''}
+                ${plannedAt && !active ? `<div class="mt-2 text-xs"><select id="break-swap-select" class="rounded-lg bg-slate-950 border border-slate-700 p-1 text-white"><option value="">تبديل مع موظف...</option>${breakScheduleItems.filter(x=>x.schedule_date===opDate&&x.planned_start_at&&!x.is_exempt&&Number(x.employee_id)!==Number(emp.id)).map(x=>{const other=employees.find(e=>Number(e.id)===Number(x.employee_id));return other?`<option value="${other.id}">${escapeHtml(other.name)}</option>`:''}).join('')}</select> <button onclick="swapBreakWith(document.getElementById('break-swap-select').value)" class="rounded-lg bg-sky-700 px-2 py-1 text-white">تبديل الموعد</button></div>` : ''}
                 <p class="text-[11px] text-slate-400 mt-3">رصيد الاستراحة 30 دقيقة يُستهلك على مراحل. إذا أوقفت الاستراحة قبل اكتمالها، يمكنك استكمال الرصيد المتبقي لاحقًا. بعد استهلاك 30 دقيقة كاملة يبدأ حظر الاستراحة لمدة 16 ساعة من وقت الإنهاء.</p>
             `;
         }
 
         async function startOwnBreak() {
+            const scheduled=breakScheduleItems.find(x=>x.schedule_date===getPalestineOperationalDateKey()&&Number(x.employee_id)===Number(currentSession.employeeId));
+            if(scheduled?.is_exempt){showToast('أنت مستثنى من التسلسل؛ راجع المشرف.','warning');return;}
+            if(scheduled?.planned_start_at&&Date.now()<new Date(scheduled.planned_start_at).getTime()){showToast('لم يحِن موعد استراحتك بعد.','warning');return;}
             const result = await window.supabaseStartBreak?.(currentSession.employeeId);
             if (!result?.ok) { showToast(result?.message || 'تعذر بدء الاستراحة.', 'warning'); return; }
             showToast('بدأت الاستراحة لمدة 30 دقيقة.', 'success');
@@ -2786,7 +2828,7 @@
 
         function switchWfmHubTab(tab) {
             activeHubTab = tab;
-            ['directory', 'wfm', 'analytics', 'snapshots'].forEach(t => {
+            ['directory', 'wfm', 'breaks', 'analytics', 'snapshots'].forEach(t => {
                 const btn = document.getElementById(`hub-tab-${t}`);
                 if (btn) btn.className = (t === tab)
                     ? 'px-3 py-1.5 rounded-xl text-xs font-extrabold bg-sky-600 text-white cursor-pointer'
@@ -2974,6 +3016,28 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                         </div>
                     </div>
                 </div>`;
+            } else if (activeHubTab === 'breaks') {
+                const dateKey=selectedScheduleDate||getPalestineOperationalDateKey();
+                const dayIndex=new Date(dateKey+'T12:00:00Z').getUTCDay();
+                const roster=employees.filter(emp=>(emp.hourly?.[dayIndex]||[]).some(v=>v!==null&&v!==undefined&&v!==false&&v!=='')&&canManageEmployee(emp)).sort((a,b)=>compareEmployeesByStartTime(a,b,dayIndex));
+                const saved=new Map(breakScheduleItems.filter(x=>x.schedule_date===dateKey).map(x=>[Number(x.employee_id),x]));
+                box.innerHTML = `
+                    <div class="rounded-2xl border border-sky-500/30 bg-slate-950 p-4 space-y-3">
+                        <div class="font-black text-white text-base">جدولة الاستراحات حسب ترتيب جدول الدوام</div>
+                        <p class="text-slate-400">حدد أول موعد، وسيتم توزيع المواعيد بفاصل 30 دقيقة. يمكنك تعديل موعد أي موظف أو استثناؤه بسبب ملف أو مهمة إضافية.</p>
+                        <div class="grid sm:grid-cols-3 gap-2">
+                            <label class="text-slate-300">تاريخ الجدول<input id="break-schedule-date" type="date" value="${dateKey}" onchange="changeBreakScheduleDate(this.value)" class="mt-1 w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-white"></label>
+                            <label class="text-slate-300">أول موعد<input id="break-schedule-start" type="time" value="17:00" class="mt-1 w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-white"></label>
+                            <div class="text-slate-400 self-end">مدة كل استراحة: 30 دقيقة</div>
+                        </div>
+                        <button onclick="saveBreakSchedule()" class="rounded-xl bg-sky-600 px-4 py-2 font-extrabold text-white">حفظ واعتماد المواعيد</button>
+                    </div>
+                    <div class="overflow-x-auto rounded-2xl border border-slate-800">
+                    <table class="w-full text-right text-xs"><thead class="bg-slate-900 text-slate-300"><tr><th class="p-2">الترتيب</th><th class="p-2">الموظف</th><th class="p-2">الموعد</th><th class="p-2">استثناء / مهمة إضافية</th><th class="p-2">ملاحظة</th></tr></thead><tbody>
+                    ${roster.map((emp,i)=>{const row=saved.get(Number(emp.id));const min=17*60+i*30;const auto=String(Math.floor(min/60)%24).padStart(2,'0')+':'+String(min%60).padStart(2,'0');const val=row?.planned_start_at?new Date(row.planned_start_at).toLocaleTimeString('en-GB',{timeZone:'Asia/Hebron',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}):auto;return '<tr class="border-t border-slate-800"><td class="p-2">'+(i+1)+'</td><td class="p-2 font-bold text-white">'+escapeHtml(emp.name)+'</td><td class="p-2"><input id="break-time-'+emp.id+'" type="time" value="'+val+'" '+(row?.is_exempt?'disabled':'')+' class="rounded bg-slate-900 border border-slate-700 p-1 text-white"></td><td class="p-2"><label class="text-amber-300"><input id="break-exempt-'+emp.id+'" type="checkbox" '+(row?.is_exempt?'checked':'')+' onchange="document.getElementById(\'break-time-'+emp.id+'\').disabled=this.checked"> استثناء</label></td><td class="p-2"><input id="break-note-'+emp.id+'" maxlength="500" value="'+escapeHtml(row?.exception_note||'')+'" placeholder="سبب الاستثناء أو المهمة" class="rounded bg-slate-900 border border-slate-700 p-1 text-white"></td></tr>';}).join('')}
+                    </tbody></table></div>
+                    <div class="rounded-2xl bg-slate-950 border border-slate-800 p-4"><div class="font-black text-white mb-2">سجل التبديلات</div>
+                    ${breakScheduleEvents.filter(e=>e.schedule_date===dateKey).slice(0,30).map(e=>{const a=employees.find(x=>Number(x.id)===Number(e.first_employee_id))?.name||e.first_employee_id;const b=employees.find(x=>Number(x.id)===Number(e.second_employee_id))?.name||e.second_employee_id;const fmt=x=>new Date(x).toLocaleTimeString('en-GB',{timeZone:'Asia/Hebron',hour:'2-digit',minute:'2-digit'});return '<div class="border-b border-slate-800 py-2 text-slate-300">'+escapeHtml(a)+' بدّل مع '+escapeHtml(b)+' — '+fmt(e.first_old_start)+' ↔ '+fmt(e.second_old_start)+'</div>';}).join('')||'<span class="text-slate-500">لا توجد تبديلات مسجلة.</span>'}</div>
             } else if (activeHubTab === 'snapshots') {
                 box.innerHTML = `
                     <div class="rounded-2xl bg-slate-950 border border-slate-800 p-4 space-y-3">
@@ -3961,7 +4025,9 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => {
                     queueBreakRealtimeRefresh();
                     queueRealtimeRefresh();
-                });
+                })
+                .on("postgres_changes", { event: "*", schema: "public", table: "break_schedule_items" }, () => queueBreakScheduleRefresh())
+                .on("postgres_changes", { event: "*", schema: "public", table: "break_schedule_events" }, () => queueBreakScheduleRefresh());
             if (["Supervisor", "Team Leader"].includes(profile.role)) {
                 channel.on("postgres_changes", { event: "*", schema: "public", table: "audit_logs" }, () => queueAuditRealtimeRefresh());
             }
@@ -4078,6 +4144,8 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 breakRefreshInProgress = false;
             }
         }
+        let breakScheduleRefreshTimer=null;
+        function queueBreakScheduleRefresh(){if(breakScheduleRefreshTimer)clearTimeout(breakScheduleRefreshTimer);breakScheduleRefreshTimer=setTimeout(()=>loadBreakScheduleData().catch(e=>console.warn('Break schedule refresh failed',e)),150);}
         function queueBreakRealtimeRefresh() {
             if (breakRefreshTimer) clearTimeout(breakRefreshTimer);
             breakRefreshTimer = setTimeout(() => refreshBreakSessionsOnly().catch(err => console.warn("Break refresh error:", err)), 80);
@@ -4145,6 +4213,11 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 skill: "Technical Support"
             }));
 
+            const operationalDate=getPalestineOperationalDateKey();
+            const plannedResult=await supabase.from('break_schedule_items').select('schedule_date,employee_id,planned_start_at,is_exempt,exception_note,updated_at').eq('schedule_date',operationalDate);
+            const plannedRows=plannedResult.error?[]:(plannedResult.data||[]);
+            let eventRows=[];
+            if(isManagerProfile){const er=await supabase.from('break_schedule_events').select('id,schedule_date,actor_employee_id,first_employee_id,second_employee_id,first_old_start,second_old_start,created_at').eq('schedule_date',operationalDate).order('created_at',{ascending:false}).limit(50);if(!er.error)eventRows=er.data||[];}
             const breakCooldownStart = new Date(Date.now() - 16 * 60 * 60 * 1000).toISOString();
             const breakResult = await supabase
                 .from(isManagerProfile ? "employee_break_sessions" : "employee_break_status_public")
@@ -4351,13 +4424,14 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }
 
             const remoteFingerprint = JSON.stringify({
-                employees, schedule, leaveRequests, profiles,
+                employees, schedule, leaveRequests, profiles, plannedRows, eventRows,
                 auditLogs: persistentAuditLogs, breakHistory: persistentBreakHistory,
                 notifications: userNotifications, scheduleSnapshots: persistentSnapshots
             });
             if (remoteFingerprint !== lastRemoteStateFingerprint) {
                 lastRemoteStateFingerprint = remoteFingerprint;
                 window.applySupabaseState({ employees, schedule, leaveRequests, profiles, auditLogs: persistentAuditLogs || undefined, breakHistory: persistentBreakHistory, notifications: userNotifications, scheduleSnapshots: persistentSnapshots });
+                window.applyBreakSchedulingData(plannedRows,eventRows);
             }
             return employees;
         }
@@ -4473,7 +4547,12 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 renderEmployeeBreakPanel();
                 return { ok:false, message:"استهلكت رصيد الاستراحة الكامل (30 دقيقة). يمكنك استخدام رصيد جديد بعد مرور 16 ساعة من إنهاء الاستراحة." };
             }
-            const todayIndex = new Date().getDay();
+            const opDate=getPalestineOperationalDateKey();
+            const planned=await supabase.from('break_schedule_items').select('planned_start_at,is_exempt').eq('schedule_date',opDate).eq('employee_id',Number(employeeId)).maybeSingle();
+            if(planned.error)return {ok:false,message:'تعذر التحقق من موعد الاستراحة.'};
+            if(planned.data?.is_exempt)return {ok:false,message:'أنت مستثنى من التسلسل؛ راجع المشرف.'};
+            if(planned.data?.planned_start_at&&Date.now()<new Date(planned.data.planned_start_at).getTime())return {ok:false,message:'لم يحِن موعد استراحتك بعد.'};
+            const todayIndex = getPalestineClockParts().dayIndex;
             const todayHours = emp.hourly?.[todayIndex] || [];
             if (!todayHours.some(value => value !== null && value !== undefined && value !== false && value !== '')) {
                 return { ok:false, message:"لا يمكنك بدء استراحة في يوم إجازتك أو يوم لا يوجد فيه دوام مجدول." };
