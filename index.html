@@ -356,48 +356,30 @@
 
             <!-- Expanded WFM KPI Row -->
             <section id="stats-kpi-bar" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 no-print">
-                <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-2.5 flex items-center justify-between">
-                    <div>
-                        <div class="text-[11px] text-slate-400 font-bold">إجمالي / مداومو اليوم</div>
-                        <div class="text-base font-black text-emerald-400"><span id="kpi-active-staff">0</span> <span class="text-xs text-slate-500">/ <span id="kpi-total-staff">0</span></span></div>
-                    </div>
+                <button type="button" onclick="openKpiDetails('staff')" class="text-right w-full rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-emerald-500/60 hover:bg-slate-800 p-2.5 flex items-center justify-between cursor-pointer transition">
+                    <div><div class="text-[11px] text-slate-400 font-bold">إجمالي / مداومو اليوم</div><div class="text-base font-black text-emerald-400"><span id="kpi-active-staff">0</span> <span class="text-xs text-slate-500">/ <span id="kpi-total-staff">0</span></span></div><div class="text-[9px] text-slate-500 mt-1">اضغط لعرض التفاصيل</div></div>
                     <i data-lucide="users" class="w-5 h-5 text-emerald-400/80"></i>
-                </div>
-                <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-2.5 flex items-center justify-between">
-                    <div>
-                        <div class="text-[11px] text-slate-400 font-bold">إجازات اليوم (Off)</div>
-                        <div id="kpi-off-staff" class="text-base font-black text-rose-400">0</div>
-                    </div>
+                </button>
+                <button type="button" onclick="openKpiDetails('off')" class="text-right w-full rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-rose-500/60 hover:bg-slate-800 p-2.5 flex items-center justify-between cursor-pointer transition">
+                    <div><div class="text-[11px] text-slate-400 font-bold">إجازات اليوم (Off)</div><div id="kpi-off-staff" class="text-base font-black text-rose-400">0</div><div class="text-[9px] text-slate-500 mt-1">اضغط لعرض التفاصيل</div></div>
                     <i data-lucide="calendar-off" class="w-5 h-5 text-rose-400/80"></i>
-                </div>
-                <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-2.5 flex items-center justify-between">
-                    <div>
-                        <div class="text-[11px] text-slate-400 font-bold">ساعات اليوم / النقص</div>
-                        <div class="text-base font-black text-sky-400"><span id="kpi-total-hours">0</span>س <span class="text-xs text-rose-400">(-<span id="kpi-shortage-hours">0</span>)</span></div>
-                    </div>
+                </button>
+                <button type="button" onclick="openKpiDetails('hours')" class="text-right w-full rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-sky-500/60 hover:bg-slate-800 p-2.5 flex items-center justify-between cursor-pointer transition">
+                    <div><div class="text-[11px] text-slate-400 font-bold">ساعات اليوم / النقص</div><div class="text-base font-black text-sky-400"><span id="kpi-total-hours">0</span>س <span class="text-xs text-rose-400">(-<span id="kpi-shortage-hours">0</span>)</span></div><div class="text-[9px] text-slate-500 mt-1">اضغط لعرض التفاصيل</div></div>
                     <i data-lucide="timer" class="w-5 h-5 text-sky-400/80"></i>
-                </div>
-                <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-2.5 flex items-center justify-between">
-                    <div>
-                        <div class="text-[11px] text-slate-400 font-bold">نسبة التغطية الحالية</div>
-                        <div id="kpi-coverage-rate" class="text-base font-black text-amber-300">0%</div>
-                    </div>
+                </button>
+                <button type="button" onclick="openKpiDetails('coverage')" class="text-right w-full rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-amber-500/60 hover:bg-slate-800 p-2.5 flex items-center justify-between cursor-pointer transition">
+                    <div><div class="text-[11px] text-slate-400 font-bold">نسبة التغطية الحالية</div><div id="kpi-coverage-rate" class="text-base font-black text-amber-300">0%</div><div class="text-[9px] text-slate-500 mt-1">اضغط لعرض التفاصيل</div></div>
                     <i data-lucide="gauge" class="w-5 h-5 text-amber-300/80"></i>
-                </div>
-                <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-2.5 flex items-center justify-between">
-                    <div>
-                        <div class="text-[11px] text-slate-400 font-bold">في الاستراحة الآن</div>
-                        <div id="kpi-on-break" class="text-base font-black text-indigo-300">0</div>
-                    </div>
+                </button>
+                <button type="button" onclick="openKpiDetails('break')" class="text-right w-full rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-indigo-500/60 hover:bg-slate-800 p-2.5 flex items-center justify-between cursor-pointer transition">
+                    <div><div class="text-[11px] text-slate-400 font-bold">في الاستراحة الآن</div><div id="kpi-on-break" class="text-base font-black text-indigo-300">0</div><div class="text-[9px] text-slate-500 mt-1">اضغط لعرض التفاصيل</div></div>
                     <i data-lucide="coffee" class="w-5 h-5 text-indigo-300/80"></i>
-                </div>
-                <div class="rounded-2xl bg-slate-900/90 border border-slate-800 p-2.5 flex items-center justify-between">
-                    <div>
-                        <div class="text-[11px] text-slate-400 font-bold">طلبات معلقة / تعديلات</div>
-                        <div class="text-base font-black text-cyan-300"><span id="kpi-pending-leaves">0</span> <span class="text-xs text-slate-400">/ <span id="kpi-today-audits">0</span></span></div>
-                    </div>
+                </button>
+                <button type="button" onclick="openKpiDetails('pending')" class="text-right w-full rounded-2xl bg-slate-900/90 border border-slate-800 hover:border-cyan-500/60 hover:bg-slate-800 p-2.5 flex items-center justify-between cursor-pointer transition">
+                    <div><div class="text-[11px] text-slate-400 font-bold">طلبات معلقة / تعديلات</div><div class="text-base font-black text-cyan-300"><span id="kpi-pending-leaves">0</span> <span class="text-xs text-slate-400">/ <span id="kpi-today-audits">0</span></span></div><div class="text-[9px] text-slate-500 mt-1">اضغط لعرض التفاصيل</div></div>
                     <i data-lucide="activity" class="w-5 h-5 text-cyan-300/80"></i>
-                </div>
+                </button>
             </section>
 
             <!-- 24-Hour Coverage & Shortage Chart -->
@@ -815,6 +797,17 @@
                     <tbody id="leave-report-tbody" class="divide-y divide-slate-800/70"></tbody>
                 </table>
             </div>
+        </div>
+    </div>
+
+    <!-- MODAL: KPI DETAILS (Supervisors only) -->
+    <div id="kpi-details-modal" class="fixed inset-0 z-[70] hidden bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5 no-print" onclick="if(event.target===this)closeKpiDetails()">
+        <div class="w-full max-w-4xl max-h-[88vh] overflow-hidden rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl flex flex-col">
+            <div class="flex items-center justify-between gap-3 border-b border-slate-700 px-4 py-3">
+                <div><h3 id="kpi-details-title" class="font-black text-white">تفاصيل المؤشر</h3><p id="kpi-details-subtitle" class="text-[11px] text-slate-400 mt-0.5"></p></div>
+                <button type="button" onclick="closeKpiDetails()" class="rounded-lg bg-slate-800 p-2 text-slate-300 hover:bg-slate-700" aria-label="إغلاق"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div id="kpi-details-content" class="overflow-y-auto p-4 text-sm"></div>
         </div>
     </div>
 
@@ -2104,6 +2097,71 @@
                     <span class="text-[8px] font-mono text-slate-500 mt-0.5">${timeLabel}</span>
                 </div>`;
             }).join('');
+        }
+
+        function closeKpiDetails() {
+            document.getElementById('kpi-details-modal')?.classList.add('hidden');
+        }
+
+        function openKpiDetails(type) {
+            if (!isManager()) { showToast('تفاصيل مؤشرات الأداء متاحة للمشرفين وقادة الفرق فقط.', 'warning'); return; }
+            const modal = document.getElementById('kpi-details-modal');
+            const title = document.getElementById('kpi-details-title');
+            const subtitle = document.getElementById('kpi-details-subtitle');
+            const content = document.getElementById('kpi-details-content');
+            if (!modal || !title || !content) return;
+            const esc = value => escapeHtml(String(value ?? '—'));
+            const dayObj = weekDays.find(d => Number(d.dayIndex) === Number(activeDayIndex));
+            const dayName = dayObj?.ar || 'اليوم المحدد';
+            const daySpec = exactWeeklySchedules[activeDayIndex] || {};
+            const hoursOf = emp => (emp.hourly?.[activeDayIndex] || []).filter(v => v !== null && v !== undefined && v !== false && v !== '').length;
+            const shiftName = emp => 'Shift ' + (emp.shift || '—');
+            const table = (headers, rows) => rows.length
+                ? '<div class="overflow-x-auto rounded-xl border border-slate-700"><table class="w-full text-xs text-right"><thead class="bg-slate-950 text-slate-300"><tr>' + headers.map(h=>'<th class="px-3 py-2 whitespace-nowrap">'+h+'</th>').join('') + '</tr></thead><tbody class="divide-y divide-slate-800">' + rows.join('') + '</tbody></table></div>'
+                : '<div class="rounded-xl border border-slate-700 bg-slate-950/60 p-4 text-center text-slate-400">لا توجد بيانات لعرضها.</div>';
+            const tr = cells => '<tr>' + cells.map(c=>'<td class="px-3 py-2 whitespace-nowrap text-slate-200">'+c+'</td>').join('') + '</tr>';
+            let html = '';
+            subtitle.textContent = 'بيانات ' + dayName + ' — ' + (selectedScheduleDate || '');
+            if (type === 'staff') {
+                title.textContent = 'إجمالي الموظفين والمداومون اليوم';
+                const offNames = new Set((daySpec.off || []).map(n=>String(n).trim().toLowerCase()));
+                const working = employees.filter(e => hoursOf(e)>0 || (!offNames.has(String(e.name).trim().toLowerCase()) && !(e.offDays||[]).includes(activeDayIndex)));
+                html = '<div class="mb-3 grid grid-cols-2 gap-2"><div class="rounded-xl bg-emerald-950/40 border border-emerald-500/30 p-3"><div class="text-xs text-emerald-200">المداومون</div><div class="text-2xl font-black text-emerald-300">'+working.length+'</div></div><div class="rounded-xl bg-slate-950 border border-slate-700 p-3"><div class="text-xs text-slate-400">إجمالي الموظفين</div><div class="text-2xl font-black">'+employees.length+'</div></div></div>';
+                html += table(['الموظف','الشفت','المهارة','ساعات الدوام'], working.sort((a,b)=>compareEmployeesByStartTime(a,b,activeDayIndex)).map(e=>tr([esc(e.name),esc(shiftName(e)),esc(e.skill),hoursOf(e)+' س'])));
+            } else if (type === 'off') {
+                title.textContent = 'قائمة إجازات اليوم (Off)';
+                const names = new Set((daySpec.off || []).map(n=>String(n).trim().toLowerCase()));
+                const off = employees.filter(e=>names.has(String(e.name).trim().toLowerCase()) || ((e.offDays||[]).includes(activeDayIndex) && hoursOf(e)===0));
+                html = '<div class="mb-3 text-xs text-rose-300 font-bold">عدد الإجازات: '+off.length+'</div>' + table(['الموظف','الشفت','المهارة'],off.sort((a,b)=>compareEmployeesByStartTime(a,b,activeDayIndex)).map(e=>tr([esc(e.name),esc(shiftName(e)),esc(e.skill)])));
+            } else if (type === 'hours' || type === 'coverage') {
+                title.textContent = type === 'hours' ? 'تفاصيل ساعات الدوام والنقص' : 'تفاصيل نسبة التغطية';
+                const targets = hourlyRequiredTargets[activeDayIndex] || new Array(24).fill(0);
+                const rows = Array.from({length:24},(_,h)=>{
+                    const available = getHourStaffCount(activeDayIndex,h);
+                    const required = Number(targets[h])||0;
+                    const gap = available-required;
+                    return tr([String(h).padStart(2,'0')+':00',available,required,'<span class="'+(gap<0?'text-rose-300':'text-emerald-300')+' font-bold">'+(gap<0?gap:'+'+gap)+'</span>']);
+                });
+                const total = employees.reduce((sum,e)=>sum+hoursOf(e),0);
+                const requiredTotal = targets.reduce((sum,v)=>sum+(Number(v)||0),0);
+                const pct = requiredTotal ? Math.min(100,Math.round(total/requiredTotal*100)) : 100;
+                html = '<div class="mb-3 grid grid-cols-3 gap-2"><div class="rounded-xl bg-slate-950 p-3 border border-slate-700"><div class="text-[10px] text-slate-400">ساعات الموظفين</div><div class="text-xl font-black text-sky-300">'+total+'</div></div><div class="rounded-xl bg-slate-950 p-3 border border-slate-700"><div class="text-[10px] text-slate-400">الاحتياج</div><div class="text-xl font-black">'+requiredTotal+'</div></div><div class="rounded-xl bg-slate-950 p-3 border border-slate-700"><div class="text-[10px] text-slate-400">نسبة التغطية</div><div class="text-xl font-black text-amber-300">'+pct+'%</div></div></div>';
+                html += table(['الساعة','المتوفر','المطلوب','الفرق'],rows);
+            } else if (type === 'break') {
+                title.textContent = 'الموظفون في الاستراحة الآن';
+                const active = employees.filter(e=>e.onBreak);
+                html = '<div class="mb-3 text-xs text-indigo-300 font-bold">عدد الموظفين في الاستراحة: '+active.length+'</div>' + table(['الموظف','الشفت','المهارة','الحالة'],active.map(e=>tr([esc(e.name),esc(shiftName(e)),esc(e.skill),'<span class="text-amber-300 font-bold">في الاستراحة الآن</span>'])));
+            } else if (type === 'pending') {
+                title.textContent = 'الطلبات المعلقة والتعديلات';
+                const pending = leaveRequests.filter(r=>r.status==='PENDING');
+                const todayKey = selectedScheduleDate || new Date().toISOString().slice(0,10);
+                const audits = auditLogs.filter(a=>a.dayIndex===activeDayIndex && String(a.timestamp||'').slice(0,10)===todayKey);
+                html = '<h4 class="font-bold text-cyan-300 mb-2">طلبات الإجازة المعلقة ('+pending.length+')</h4>' + table(['الموظف','نوع الطلب','التاريخ','الحالة'],pending.map(r=>tr([esc(r.employeeName||r.employee_name||r.name),esc(r.leaveType||r.type),esc(r.date),esc(r.status)])));
+                html += '<h4 class="font-bold text-cyan-300 mt-5 mb-2">سجل التعديلات اليوم ('+audits.length+')</h4>' + table(['الوقت','المستخدم','الإجراء','التفاصيل'],audits.map(a=>tr([esc(new Date(a.timestamp).toLocaleTimeString('ar-PS',{hour:'2-digit',minute:'2-digit'})),esc(a.actor),esc(a.action),esc(a.target)])));
+            }
+            content.innerHTML = html;
+            modal.classList.remove('hidden');
+            if (window.lucide) lucide.createIcons();
         }
 
         function updateDailyKpiBar(workingEmployees, offEmployees, totalHours, targetHours, shortageHours) {
