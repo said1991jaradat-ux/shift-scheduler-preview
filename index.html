@@ -3714,7 +3714,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     shift !== emp.shift ||
                     startSlot !== Number(emp.startSlot ?? startSlot) ||
                     duration !== Number(emp.duration ?? duration) ||
-                    status !== emp.status ||
+                    status !== (emp.status || 'نشط') ||
                     JSON.stringify(priorOffDays) !== JSON.stringify(nextOffDays);
 
                 if (!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(String(adjustmentDate || ''))) {
@@ -3738,6 +3738,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 emp.name = name; emp.empCode = empCode; emp.role = role; emp.skill = skill;
                 emp.status = status; emp.leaveBalance = leaveBalance; emp.shift = shift;
                 emp.startSlot = startSlot; emp.duration = duration; emp.offDays = offDays;
+                const previousDayAdjustment = getEmployeeDayAdjustment(emp, adjustmentDate);
                 if (!emp.dayAdjustments || typeof emp.dayAdjustments !== 'object') emp.dayAdjustments = {};
                 if (adjustmentType === 'none') {
                     delete emp.dayAdjustments[adjustmentDate];
@@ -3773,13 +3774,15 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             const adjustmentLabel = adjustmentType === 'leave' ? 'إجازة إدارية' : (adjustmentType === 'departure' ? 'مغادرة مبكرة عند ' + (hourSlots[departureSlot] || '') : 'إلغاء/عدم وجود إجراء يومي');
             const adjustmentAudit = editId ? (adjustmentLabel + ' بتاريخ ' + adjustmentDate + (adjustmentNote ? ' — ' + adjustmentNote : '')) : '';
             addAuditEntry(editId ? 'تعديل موظف' : 'إضافة موظف', name, auditReason + (adjustmentAudit ? ' | ' + adjustmentAudit : ''));
-            addNotification('تحديث بيانات ومناوبة موظف', 'تم تحديث بيانات (' + name + ') — ' + auditReason, 'Agent', emp.id);
-            if (editId && adjustmentType !== 'none') {
-                const dayLabel = adjustmentType === 'leave'
-                    ? 'تم تسجيل إجازة إدارية لك بتاريخ ' + adjustmentDate + '.'
-                    : 'تم تسجيل مغادرة مبكرة لك بتاريخ ' + adjustmentDate + ' عند ' + (hourSlots[departureSlot] || '') + '.';
-                addNotification('إجراء إداري على جدولك', dayLabel + ' الملاحظة: ' + adjustmentNote, 'Agent', emp.id);
+            let employeeNotice = 'تم تحديث بيانات (' + name + ') — ' + auditReason;
+            if (editId && adjustmentType === 'leave') {
+                employeeNotice += ' | تم تسجيل إجازة إدارية بتاريخ ' + adjustmentDate + '. الملاحظة: ' + adjustmentNote;
+            } else if (editId && adjustmentType === 'departure') {
+                employeeNotice += ' | تم تسجيل مغادرة مبكرة بتاريخ ' + adjustmentDate + ' عند ' + (hourSlots[departureSlot] || '') + '. الملاحظة: ' + adjustmentNote;
+            } else if (editId && adjustmentType === 'none' && previousDayAdjustment) {
+                employeeNotice += ' | تم إلغاء الإجراء الإداري السابق بتاريخ ' + adjustmentDate + '.';
             }
+            addNotification(editId && adjustmentType !== 'none' ? 'إجراء إداري على جدولك' : 'تحديث بيانات ومناوبة موظف', employeeNotice, 'Agent', emp.id);
             if (editId && adjustmentDate) {
                 selectedScheduleDate = adjustmentDate;
                 activeDayIndex = new Date(adjustmentDate + 'T12:00:00').getDay();
