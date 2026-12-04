@@ -3577,7 +3577,7 @@
             }).sort((a,b) => compareEmployeesByStartTime(a.emp,b.emp));
 
             const sum = key => rows.reduce((total,row) => total + row[key],0);
-            const formatHours = minutes => (minutes / 60).toLocaleString('ar-PS',{minimumFractionDigits:0,maximumFractionDigits:1}) + ' س';
+            const formatHours = minutes => (minutes / 60).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:1}) + ' س';
             const cards = [
                 ['ساعات الجدول',sum('baseMinutes'),'text-sky-300'],
                 ['خصم المغادرات',sum('departureMinutes'),'text-amber-300'],
