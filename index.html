@@ -6139,16 +6139,14 @@ function showLoginError(message) {
                 const todayHours = window.getEffectiveEmployeeHoursForDate && todayDateKey
                     ? window.getEffectiveEmployeeHoursForDate(emp, todayDateKey, now.dayIndex)
                     : (emp.hourly?.[now.dayIndex] || []);
-                const hasScheduledHours = todayHours.some(value =>
-                    value !== null && value !== undefined && value !== false && value !== '' && value !== 0
-                );
-                const hasOperationalSchedule = isTodayView &&
+                const isOnDutyNow = isTodayView &&
                     emp.dayAdjustments?.[todayDateKey]?.type !== 'leave' &&
-                    !isListedOff && hasScheduledHours;
-                badge.classList.toggle('hidden', !hasOperationalSchedule);
+                    !isListedOff &&
+                    Boolean(todayHours[now.hourIndex]);
+                badge.classList.toggle('hidden', !isOnDutyNow);
                 const statusText = document.getElementById('employee-live-status-text-' + emp.id);
                 if (statusText) {
-                    statusText.textContent = hasOperationalSchedule ? 'لديه دوام اليوم حسب الجدول' : '';
+                    statusText.textContent = isOnDutyNow ? 'على رأس عمله' : '';
                 }
             });
         }
