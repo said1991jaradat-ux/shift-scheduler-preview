@@ -2244,6 +2244,18 @@
             renderEmployeeBreakPanel();
         }
         function changeBreakScheduleDate(v){if(!v)return;selectedScheduleDate=v;activeDayIndex=new Date(v+'T12:00:00Z').getUTCDay();loadBreakScheduleData(v).then(renderWfmHubContent).catch(e=>showToast('تعذر تحميل المواعيد: '+e.message,'warning'));}
+        function getBreakScheduleRoster(dateKey, dayIndex) {
+            const todayKey = getPalestineOperationalDateKey();
+            const isToday = dateKey === todayKey;
+            const currentHourIndex = isToday ? getPalestineClockParts().hourIndex : -1;
+            return employees.filter(emp => {
+                const slots = emp.hourly?.[dayIndex] || [];
+                return slots.some((value, index) =>
+                    Boolean(value) && (!isToday || index >= currentHourIndex)
+                );
+            }).sort((a, b) => compareEmployeesByStartTime(a, b, dayIndex));
+        }
+
         function recalculateBreakTimes(){
             const dateKey=document.getElementById("break-schedule-date")?.value||selectedScheduleDate;
             const day=new Date(dateKey+"T12:00:00Z").getUTCDay();
@@ -2253,7 +2265,7 @@
         }
         async function saveBreakSchedule(){
             if(!isManager())return;const dateKey=document.getElementById('break-schedule-date')?.value||selectedScheduleDate,day=new Date(dateKey+'T12:00:00Z').getUTCDay(),[h,m]=String(document.getElementById('break-schedule-start')?.value||'17:00').split(':').map(Number);
-            const roster=employees.filter(emp=>(emp.hourly?.[day]||[]).some(v=>v!==null&&v!==undefined&&v!==false&&v!=='')&&canManageEmployee(emp)).sort((a,b)=>compareEmployeesByStartTime(a,b,day));
+            const roster=getBreakScheduleRoster(dateKey,day).filter(canManageEmployee);
             const rows=roster.map((emp,i)=>{const exempt=document.getElementById('break-exempt-'+emp.id)?.checked||false,minutes=h*60+m+i*30,auto=String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0'),time=document.getElementById('break-time-'+emp.id)?.value||auto;return {schedule_date:dateKey,employee_id:Number(emp.id),planned_start_at:exempt?null:palestineDateTimeToIso(dateKey,time),is_exempt:exempt,exception_note:document.getElementById('break-note-'+emp.id)?.value?.trim()||null,updated_by:currentSession.userId,updated_at:new Date().toISOString()};});
             if(!rows.length){showToast('لا يوجد موظفون ضمن صلاحيتك لهذا اليوم.','warning');return;}
             const {error}=await window.supabaseClient.from('break_schedule_items').upsert(rows,{onConflict:'schedule_date,employee_id'});if(error){showToast('تعذر حفظ المواعيد: '+error.message,'warning');return;}
@@ -3059,7 +3071,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             } else if (activeHubTab === 'breaks') {
                 const dateKey=selectedScheduleDate||getPalestineOperationalDateKey();
                 const dayIndex=new Date(dateKey+'T12:00:00Z').getUTCDay();
-                const roster=employees.filter(emp=>(emp.hourly?.[dayIndex]||[]).some(v=>v!==null&&v!==undefined&&v!==false&&v!=='')).sort((a,b)=>compareEmployeesByStartTime(a,b,dayIndex));
+                const roster=getBreakScheduleRoster(dateKey,dayIndex);
                 const saved=new Map(breakScheduleItems.filter(x=>x.schedule_date===dateKey).map(x=>[Number(x.employee_id),x]));
                 box.innerHTML = `
                     <div class="rounded-2xl border border-sky-500/30 bg-slate-950 p-4 space-y-3">
