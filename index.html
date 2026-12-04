@@ -2133,7 +2133,7 @@
             }
             const emp = employees.find(e => Number(e.id) === Number(currentSession.employeeId));
             if (!emp) { panel.classList.add('hidden'); return; }
-            const todayIndex = new Date().getDay();
+            const todayIndex = getPalestineClockParts().dayIndex;
             const todayHours = emp.hourly?.[todayIndex] || [];
             const scheduledToday = todayHours.some(value => value !== null && value !== undefined && value !== false && value !== '');
             const active = !!emp.onBreak;
