@@ -22,6 +22,13 @@ create index if not exists break_swap_requests_target_pending_idx
     where status = 'pending';
 create index if not exists break_swap_requests_requester_idx
     on public.break_schedule_swap_requests(requester_user_id, schedule_date, created_at desc);
+create unique index if not exists break_swap_requests_one_pending_pair_idx
+    on public.break_schedule_swap_requests(
+        schedule_date,
+        least(requester_employee_id, target_employee_id),
+        greatest(requester_employee_id, target_employee_id)
+    )
+    where status = 'pending';
 
 alter table public.break_schedule_swap_requests enable row level security;
 drop policy if exists break_swap_requests_read_participants_manager on public.break_schedule_swap_requests;
@@ -37,6 +44,9 @@ using (
 );
 revoke all on public.break_schedule_swap_requests from anon, authenticated;
 grant select on public.break_schedule_swap_requests to authenticated;
+
+-- Disable the legacy immediate-swap RPC so no old client can bypass consent.
+revoke all on function public.swap_employee_break_schedule(date,bigint) from public, anon, authenticated;
 
 create or replace function public.request_employee_break_swap(
     p_schedule_date date,
