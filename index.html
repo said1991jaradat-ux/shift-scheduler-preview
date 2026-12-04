@@ -2622,11 +2622,11 @@
                 titleEl.textContent = (currentSession.employeeName || currentSession.username || 'الموظف') + ' — تعذر ربط سجل الموظف';
                 metaEl.textContent = 'تعذر العثور على بيانات الموظف المرتبطة بالحساب. يرجى مراجعة الإدارة.';
 
-                dayHrsEl.textContent = '0 س';
+                if (dayHrsEl) dayHrsEl.textContent = '0 س';
                 if (baseDayHrsEl) baseDayHrsEl.textContent = '0 س';
                 if (departureHrsEl) departureHrsEl.textContent = '0 س';
                 if (leaveHrsEl) leaveHrsEl.textContent = '0 س';
-                weekHrsEl.textContent = '0 س';
+                if (weekHrsEl) weekHrsEl.textContent = '0 س';
                 setMonthZero();
                 renderAgentMyLeaves();
                 return;
@@ -2667,11 +2667,11 @@
             titleEl.textContent = emp.name + ' (Shift ' + emp.shift + ') — يوم ' + (dayObj ? dayObj.ar : '');
             metaEl.textContent = 'الرقم الوظيفي: ' + (emp.employeeNumber || emp.empCode || '---') + ' • المهارة: ' + (emp.skill || '---') + ' • رصيد الإجازات (سنوي/مرضي): ' + (emp.leaveBalance || '14 / 10') +
                 (dayAdjustment?.note ? ' • ملاحظة إدارية: ' + dayAdjustment.note : '');
-            dayHrsEl.textContent = dayHrs + ' س';
+            if (dayHrsEl) dayHrsEl.textContent = dayHrs + ' س';
             if (baseDayHrsEl) baseDayHrsEl.textContent = (baseDayMinutes/60) + ' س';
             if (departureHrsEl) departureHrsEl.textContent = (departureMinutes/60) + ' س';
             if (leaveHrsEl) leaveHrsEl.textContent = ((dayAdjustment?.type === 'leave' ? baseDayMinutes/60 : 0)) + ' س';
-            weekHrsEl.textContent = weekHrs + ' س';
+            if (weekHrsEl) weekHrsEl.textContent = weekHrs + ' س';
             if (monthHrsEl) monthHrsEl.textContent = (monthTotals.requiredMinutes/60) + ' س';
             if (monthTotalEl) monthTotalEl.textContent = (monthTotals.monthRequiredMinutes/60) + ' س';
             if (monthRemainingEl) monthRemainingEl.textContent = (monthTotals.remainingMinutes/60) + ' س';
