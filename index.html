@@ -3623,7 +3623,11 @@
                 </tr>`).join('') : '<tr><td colspan="7" class="p-5 text-slate-400">لا توجد نتائج مطابقة.</td></tr>';
         }
 
-        function renderMonthlyView() {
+                function normalizeEmployeeNameForMonthly(value) {
+            return String(value || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+        }
+
+function renderMonthlyView() {
             const picker = document.getElementById('monthly-plan-picker');
             if (picker && !picker.value) picker.value = '2026-12';
             const grid = document.getElementById('monthly-summary-grid');
@@ -3639,7 +3643,13 @@
                     const date = new Date(yr, mo - 1, day);
                     const dow = date.getDay();
                     const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
-                    const hrs = getEmployeeScheduledMinutesForDate(emp, dateKey, dow) / 60;
+                    const weeklyOffNames = exactWeeklySchedules?.[String(dow)]?.off || [];
+                    const isConfiguredOffDay = Array.isArray(emp.offDays)
+                        ? emp.offDays.includes(dow)
+                        : weeklyOffNames.some(name => normalizeEmployeeNameForMonthly(name) === normalizeEmployeeNameForMonthly(emp.name));
+                    const isRecalledOffDay = !!(emp.recalledOff && (emp.recalledOff[dow] === true || emp.recalledOff[dateKey] === true));
+                    const isOffDay = isConfiguredOffDay && !isRecalledOffDay;
+                    const hrs = isOffDay ? 0 : getEmployeeScheduledMinutesForDate(emp, dateKey, dow) / 60;
                     const normalizeSupervisorName = value => String(value || '')
                         .trim().toLowerCase().replace(/\s+/g, ' ')
                         .replace(/\s*\([^)]*\)\s*/g, '').trim();
@@ -3652,7 +3662,7 @@
                         employeeNameKey,
                         ...(supervisorAliases[employeeNameKey] || [])
                     ]);
-                    const assignedSupervisor = (dailySupervisors[dow] || []).some(name =>
+                    const assignedSupervisor = !isOffDay && (dailySupervisors[dow] || []).some(name =>
                         acceptedSupervisorNames.has(normalizeSupervisorName(name))
                     );
                     const dayHours = hrs + (assignedSupervisor ? 8 : 0);
