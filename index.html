@@ -3329,7 +3329,7 @@
                         <div class="flex flex-col items-center gap-0.5">
                             <span>${escapeHtml(emp.name)}</span>
                             ${dayAdjustment?.type === 'departure' ? `<span title="${escapeHtml(dayAdjustment.note || '')}" class="inline-flex rounded-md bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap">مغادرة ${escapeHtml(hourSlots[Number(dayAdjustment.departureSlot)] || '')}${Number(dayAdjustment.departureMinute) === 30 ? ':30' : ':00'}</span>` : ''}
-                            <span id="employee-live-status-${emp.id}" class="hidden inline-flex items-center gap-1 rounded-md bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> مداوم الآن حسب الجدول</span>
+                            <span id="employee-live-status-${emp.id}" class="hidden inline-flex items-center gap-1 rounded-md bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span><span id="employee-live-status-text-${emp.id}">مداوم الآن حسب الجدول</span></span>
                             ${emp.onBreak ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap"><i data-lucide="coffee" class="w-3 h-3"></i> في استراحة <span id="hourly-break-timer-${emp.id}" data-break-start="${escapeHtml(emp.breakStartedAt || '')}" class="font-mono">${emp.breakStartedAt ? '...' : ''}</span></span>` : ''}
                         </div>
                     </td>`;
@@ -6147,7 +6147,7 @@ function showLoginError(message) {
                     emp.dayAdjustments?.[todayDateKey]?.type !== 'leave' &&
                     (isApprovedOffWork || (!isListedOff && hasScheduledHours));
                 badge.classList.toggle('hidden', !hasOperationalSchedule);
-                const statusText = badge.lastElementChild;
+                const statusText = document.getElementById('employee-live-status-text-' + emp.id);
                 if (statusText) {
                     statusText.textContent = isApprovedOffWork
                         ? 'معتمد للعمل في يوم العطلة'
