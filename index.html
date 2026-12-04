@@ -4149,10 +4149,11 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                             created >= recentCutoff &&
                             !shownScheduledReminderIds.has(String(n.id));
                     });
-                    if (profile.role === "Agent") {
+                    const notificationProfile = window.activeProfile || null;
+                    if (notificationProfile?.role === "Agent") {
                         const employeeReminders = recentReminders.filter(isEmployeeScheduledReminderRecipient);
                         if (employeeReminders.length) showPersistentReminderPopups(employeeReminders);
-                    } else if (isManagerProfile && recentReminders.length) {
+                    } else if (["Supervisor", "Team Leader"].includes(notificationProfile?.role) && recentReminders.length) {
                         recentReminders.forEach(n => shownScheduledReminderIds.add(String(n.id)));
                         showToast(recentReminders.length === 1
                             ? recentReminders[0].title + ": " + recentReminders[0].message
