@@ -3264,10 +3264,11 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     </table>
                 </div>`;
             } else if (activeHubTab === 'wfm') {
-                const now = new Date();
-                const liveDay = now.getDay();
-                const liveHour = now.getHours();
-                const scheduledNow = employees.filter(emp => emp.hourly?.[liveDay]?.[liveHour]);
+                const liveParts = getPalestineClockParts();
+                const liveDay = liveParts.dayIndex;
+                const liveHour = liveParts.hourIndex;
+                const liveDateKey = getPalestineOperationalDateKey();
+                const scheduledNow = employees.filter(emp => getEmployeeHoursForDate(emp, liveDateKey, liveDay)[liveHour]);
                 const onBreakNow = scheduledNow.filter(emp => emp.onBreak);
                 const availableNow = scheduledNow.length - onBreakNow.length;
                 const requiredNow = Number(hourlyRequiredTargets[liveDay]?.[liveHour]) || 0;
@@ -3325,11 +3326,12 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     </div>
                 `;
             } else if (activeHubTab === 'analytics') {
-                const weeklyHours = employees.reduce((sum, emp) => sum + weekDays.reduce((daySum, d) => daySum + (emp.hourly?.[d.dayIndex] || []).filter(v => v !== null && v !== undefined).length, 0), 0);
+                const selectedDates = getSelectedWeekDates();
+                const weeklyHours = employees.reduce((sum, emp) => sum + selectedDates.reduce((daySum, d) => daySum + getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(v => v !== null && v !== undefined).length, 0), 0);
                 const pendingLeaveCount = leaveRequests.filter(req => ['pending','قيد الانتظار','Pending'].includes(String(req.status || req.state || '').toLowerCase())).length;
                 const shortageHours = weekDays.reduce((sum, d) => sum + Array.from({ length: 24 }, (_, h) => Math.max(0, (Number(hourlyRequiredTargets[d.dayIndex]?.[h]) || 0) - getHourStaffCount(d.dayIndex, h))).filter(n => n > 0).length, 0);
                 const employeePerformanceRows = employees.slice().sort((a,b) => compareEmployeesByStartTime(a,b)).map(emp => {
-                    const hours = weekDays.reduce((sum,d) => sum + (emp.hourly?.[d.dayIndex] || []).filter(v => v !== null && v !== undefined).length, 0);
+                    const hours = selectedDates.reduce((sum,d) => sum + getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(v => v !== null && v !== undefined).length, 0);
                     const empBreaks = breakHistory.filter(row => Number(row.employeeId) === Number(emp.id));
                     const completed = empBreaks.filter(row => row.endedAt);
                     const avgBreak = completed.length ? Math.round(completed.reduce((sum,row) => sum + (new Date(row.endedAt)-new Date(row.startedAt))/60000, 0) / completed.length) : 0;
@@ -5345,12 +5347,18 @@ function showLoginError(message) {
             const isTodayView = Number(activeDayIndex) === now.dayIndex;
             const todaySpec = exactWeeklySchedules[now.dayIndex];
             const offToday = new Set((todaySpec?.off || []).map(name => String(name || '').trim().toLowerCase()));
-            const scheduledNow = employees.filter(emp =>
-                !offToday.has(String(emp.name || '').trim().toLowerCase()) &&
-                !((Array.isArray(emp.offDays) && emp.offDays.includes(now.dayIndex)) &&
-                  !(emp.hourly?.[now.dayIndex] || []).some(value => value !== null && value !== undefined && value !== false && value !== '')) &&
-                Boolean((emp.hourly?.[now.dayIndex] || [])[now.hourIndex])
-            );
+            const todayDateKey = window.getOperationalDateKey ? window.getOperationalDateKey() : '';
+            const scheduledNow = employees.filter(emp => {
+                const todayHours = window.getEffectiveEmployeeHoursForDate && todayDateKey
+                    ? window.getEffectiveEmployeeHoursForDate(emp, todayDateKey, now.dayIndex)
+                    : (emp.hourly?.[now.dayIndex] || []);
+                const isDailyLeave = emp.dayAdjustments?.[todayDateKey]?.type === 'leave';
+                return !isDailyLeave &&
+                    !offToday.has(String(emp.name || '').trim().toLowerCase()) &&
+                    !((Array.isArray(emp.offDays) && emp.offDays.includes(now.dayIndex)) &&
+                      !todayHours.some(value => value !== null && value !== undefined && value !== false && value !== '')) &&
+                    Boolean(todayHours[now.hourIndex]);
+            });
             if (summaryNode) summaryNode.textContent = isTodayView
                 ? 'المداومون في الساعة ' + String(now.hour).padStart(2, '0') + ':00: ' + scheduledNow.length
                 : 'المداومون الآن: اختر عرض اليوم';
@@ -5359,7 +5367,11 @@ function showLoginError(message) {
                 const badge = document.getElementById('employee-live-status-' + emp.id);
                 if (!badge) return;
                 const isListedOff = offToday.has(String(emp.name || '').trim().toLowerCase());
-                const isScheduled = isTodayView && !isListedOff && Boolean((emp.hourly?.[now.dayIndex] || [])[now.hourIndex]);
+                const todayDateKey = window.getOperationalDateKey ? window.getOperationalDateKey() : '';
+                const todayHours = window.getEffectiveEmployeeHoursForDate && todayDateKey
+                    ? window.getEffectiveEmployeeHoursForDate(emp, todayDateKey, now.dayIndex)
+                    : (emp.hourly?.[now.dayIndex] || []);
+                const isScheduled = isTodayView && !isListedOff && emp.dayAdjustments?.[todayDateKey]?.type !== 'leave' && Boolean(todayHours[now.hourIndex]);
                 badge.classList.toggle('hidden', !isScheduled);
             });
         }
