@@ -2610,11 +2610,35 @@
             }
 
             const activeDateKey = getActiveScheduleDateKey();
-            const baseDayMinutes = getEmployeeScheduledMinutesForDate(emp, activeDateKey, activeDayIndex, true);
-            const adjustedDayMinutes = getEmployeeScheduledMinutesForDate(emp, activeDateKey, activeDayIndex);
+
+            // Agent schedule rows may omit the weekly roster hours even though
+            // the canonical December roster contains this employee's assignment.
+            // Use the canonical roster only when the stored day has no scheduled slots.
+            const getDailyScheduleEmployee = (sourceEmployee, dateKey, dayIndex) => {
+                const storedHours = sourceEmployee?.hourly?.[dayIndex];
+                if (Array.isArray(storedHours) && storedHours.some(isScheduledHourValue)) return sourceEmployee;
+                const daySpec = exactWeeklySchedules?.[String(dayIndex)];
+                const assignment = daySpec?.shifts?.find(item =>
+                    normalizeEmployeeNameForMonthly(item?.[0]) === normalizeEmployeeNameForMonthly(sourceEmployee?.name)
+                );
+                if (!assignment) return sourceEmployee;
+                const startSlot = Number(assignment[1]);
+                const duration = Number(assignment[2]);
+                if (!Number.isInteger(startSlot) || !Number.isInteger(duration) || startSlot < 0 || duration <= 0) return sourceEmployee;
+                const rosterHours = new Array(24).fill(null);
+                const shiftCode = startSlot < 8 ? 'A' : (startSlot < 16 ? 'B' : 'C');
+                for (let hour = startSlot; hour < Math.min(24, startSlot + duration); hour++) rosterHours[hour] = shiftCode;
+                return { ...sourceEmployee, hourly: { ...(sourceEmployee.hourly || {}), [dayIndex]: rosterHours } };
+            };
+            const dailyScheduleEmployee = getDailyScheduleEmployee(emp, activeDateKey, activeDayIndex);
+            const baseDayMinutes = getEmployeeScheduledMinutesForDate(dailyScheduleEmployee, activeDateKey, activeDayIndex, true);
+            const adjustedDayMinutes = getEmployeeScheduledMinutesForDate(dailyScheduleEmployee, activeDateKey, activeDayIndex);
             const departureMinutes = Math.max(0, baseDayMinutes - adjustedDayMinutes);
             const dayHrs = adjustedDayMinutes / 60;
-            const weekHrs = getSelectedWeekDates().reduce((acc,d)=>acc+getEmployeeScheduledMinutesForDate(emp,d.dateKey,d.dayIndex)/60,0);
+            const weekHrs = getSelectedWeekDates().reduce((acc,d)=>{
+                const dayEmployee = getDailyScheduleEmployee(emp, d.dateKey, d.dayIndex);
+                return acc + getEmployeeScheduledMinutesForDate(dayEmployee,d.dateKey,d.dayIndex)/60;
+            },0);
             const monthTotals = getEmployeeMonthToDateTotals(emp);
             const dayAdjustment = getEmployeeDayAdjustment(emp, activeDateKey);
             titleEl.textContent = emp.name + ' (Shift ' + emp.shift + ') — يوم ' + (dayObj ? dayObj.ar : '');
