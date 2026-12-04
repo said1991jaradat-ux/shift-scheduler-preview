@@ -424,10 +424,19 @@
                             <span class="text-slate-400">إجمالي الأسبوع: </span>
                             <span id="agent-week-hours" class="font-black text-sky-300">0 س</span>
                         </div>
-                        <div class="bg-slate-950 border border-emerald-500/30 rounded-xl px-3 py-2">
-                            <span class="text-emerald-200">إجمالي الدوام من بداية الشهر حتى اليوم: </span>
-                            <span id="agent-month-hours" class="font-black text-emerald-300">0 س</span>
-                            <div class="mt-1 text-[10px] text-slate-400">المجدول: <b id="agent-month-base-hours" class="text-sky-300">0 س</b> • المغادرات: <b id="agent-month-departure-hours" class="text-amber-300">0 س</b> • الإجازات: <b id="agent-month-leave-hours" class="text-rose-300">0 س</b></div>
+                        <div class="bg-slate-950 border border-emerald-500/30 rounded-xl px-3 py-2 min-w-[220px]">
+                            <div class="text-emerald-200 font-extrabold mb-2">ملخص دوام الشهر</div>
+                            <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                                <div><span class="text-slate-400 block">أيام العمل الشهرية</span><b id="agent-month-work-days" class="text-white">0 / 0</b></div>
+                                <div><span class="text-slate-400 block">إجمالي الدوام المطلوب</span><b id="agent-month-total-required" class="text-emerald-300">0 س</b></div>
+                                <div><span class="text-slate-400 block">الدوام المحتسب حتى اليوم</span><b id="agent-month-hours" class="text-sky-300">0 س</b></div>
+                                <div><span class="text-slate-400 block">الساعات المتبقية</span><b id="agent-month-remaining" class="text-amber-300">0 س</b></div>
+                            </div>
+                            <div class="mt-3">
+                                <div class="flex justify-between text-[10px] text-slate-400 mb-1"><span>نسبة الإنجاز</span><b id="agent-month-progress-label" class="text-emerald-300">0%</b></div>
+                                <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div id="agent-month-progress-bar" class="h-full rounded-full bg-emerald-500" style="width:0%"></div></div>
+                            </div>
+                            <div class="mt-2 text-[10px] text-slate-400">المجدول حتى اليوم: <b id="agent-month-base-hours" class="text-sky-300">0 س</b> • المغادرات: <b id="agent-month-departure-hours" class="text-amber-300">0 س</b> • الإجازات: <b id="agent-month-leave-hours" class="text-rose-300">0 س</b></div>
                         </div>
                         <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
                             <span class="text-slate-400">حالة اليوم: </span>
@@ -2487,12 +2496,18 @@
             const year = Number(part('year'));
             const month = Number(part('month'));
             const today = Number(part('day'));
+            const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
             let baseMinutes = 0, requiredMinutes = 0, departureMinutes = 0, leaveMinutes = 0;
-            for (let day = 1; day <= today; day++) {
+            let monthRequiredMinutes = 0, monthWorkDays = 0;
+            for (let day = 1; day <= daysInMonth; day++) {
                 const dateKey = year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
                 const dayIndex = new Date(dateKey + 'T12:00:00Z').getUTCDay();
-                const base = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex, true);
                 const required = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex);
+                if (required > 0) monthWorkDays++;
+                monthRequiredMinutes += required;
+                if (day > today) continue;
+
+                const base = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex, true);
                 const adjustment = getEmployeeDayAdjustment(emp, dateKey);
                 const isPartTime = emp?.employmentType === 'part-time';
                 // Part-Time leave remains recorded, but its scheduled hours are not credited in monthly totals.
@@ -2502,7 +2517,12 @@
                     if (!isPartTime) leaveMinutes += base;
                 } else if (adjustment?.type === 'departure') departureMinutes += Math.max(0, base - required);
             }
-            return { baseMinutes, requiredMinutes, departureMinutes, leaveMinutes };
+            return {
+                baseMinutes, requiredMinutes, departureMinutes, leaveMinutes,
+                monthRequiredMinutes, remainingMinutes: Math.max(0, monthRequiredMinutes - requiredMinutes),
+                monthWorkDays, daysInMonth,
+                progressPercent: monthRequiredMinutes > 0 ? Math.min(100, Math.round(requiredMinutes / monthRequiredMinutes * 100)) : 0
+            };
         }
 
         function updateAgentPersonalCard() {
@@ -2521,8 +2541,16 @@
             const monthLeaveEl = document.getElementById('agent-month-leave-hours');
             const statusEl = document.getElementById('agent-day-status');
             const dayObj = weekDays.find(d => d.dayIndex === activeDayIndex);
+            const monthTotalEl = document.getElementById('agent-month-total-required');
+            const monthRemainingEl = document.getElementById('agent-month-remaining');
+            const monthWorkDaysEl = document.getElementById('agent-month-work-days');
+            const monthProgressLabelEl = document.getElementById('agent-month-progress-label');
+            const monthProgressBarEl = document.getElementById('agent-month-progress-bar');
             const setMonthZero = () => {
-                [monthHrsEl, monthBaseEl, monthDepartureEl, monthLeaveEl].forEach(el => { if (el) el.textContent = '0 س'; });
+                [monthHrsEl, monthBaseEl, monthDepartureEl, monthLeaveEl, monthTotalEl, monthRemainingEl].forEach(el => { if (el) el.textContent = '0 س'; });
+                if (monthWorkDaysEl) monthWorkDaysEl.textContent = '0 / 0';
+                if (monthProgressLabelEl) monthProgressLabelEl.textContent = '0%';
+                if (monthProgressBarEl) monthProgressBarEl.style.width = '0%';
             };
 
             if (!emp) {
@@ -2556,6 +2584,11 @@
             if (leaveHrsEl) leaveHrsEl.textContent = ((dayAdjustment?.type === 'leave' ? baseDayMinutes/60 : 0)) + ' س';
             weekHrsEl.textContent = weekHrs + ' س';
             if (monthHrsEl) monthHrsEl.textContent = (monthTotals.requiredMinutes/60) + ' س';
+            if (monthTotalEl) monthTotalEl.textContent = (monthTotals.monthRequiredMinutes/60) + ' س';
+            if (monthRemainingEl) monthRemainingEl.textContent = (monthTotals.remainingMinutes/60) + ' س';
+            if (monthWorkDaysEl) monthWorkDaysEl.textContent = monthTotals.monthWorkDays + ' / ' + monthTotals.daysInMonth;
+            if (monthProgressLabelEl) monthProgressLabelEl.textContent = monthTotals.progressPercent + '%';
+            if (monthProgressBarEl) monthProgressBarEl.style.width = monthTotals.progressPercent + '%';
             if (monthBaseEl) monthBaseEl.textContent = (monthTotals.baseMinutes/60) + ' س';
             if (monthDepartureEl) monthDepartureEl.textContent = (monthTotals.departureMinutes/60) + ' س';
             if (monthLeaveEl) monthLeaveEl.textContent = (monthTotals.leaveMinutes/60) + ' س';
