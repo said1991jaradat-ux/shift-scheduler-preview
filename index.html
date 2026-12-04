@@ -418,6 +418,9 @@
                             <span class="text-slate-400">المغادرة المحتسبة: </span><span id="agent-departure-hours" class="font-black text-amber-300">0 س</span>
                         </div>
                         <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
+                            <span class="text-slate-400">الإجازة المحتسبة: </span><span id="agent-leave-hours" class="font-black text-rose-300">0 س</span>
+                        </div>
+                        <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
                             <span class="text-slate-400">إجمالي الأسبوع: </span>
                             <span id="agent-week-hours" class="font-black text-sky-300">0 س</span>
                         </div>
@@ -1949,6 +1952,7 @@
 
             let rows = leaveRequests.map(r => ({
                 id: r.id,
+                employeeId: Number(r.employeeId || 0),
                 employeeName: r.employeeName,
                 shift: r.shift,
                 dayIndex: r.dayIndex,
@@ -1960,6 +1964,37 @@
                 status: r.status,
                 reason: r.reason || '---'
             }));
+
+            // Include direct manager-entered actions as well as approved employee requests.
+            employees.forEach(emp => {
+                Object.entries(emp.dayAdjustments || {}).forEach(([dateKey, adjustment]) => {
+                    if (!adjustment || !['leave','departure'].includes(adjustment.type)) return;
+                    const alreadyListed = rows.some(row =>
+                        Number(row.employeeId) === Number(emp.id) && row.date === dateKey && row.status === 'APPROVED');
+                    if (alreadyListed) return;
+                    const dayIndex = new Date(dateKey + 'T12:00:00').getDay();
+                    const baseMinutes = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex, true);
+                    const removedMinutes = adjustment.type === 'leave'
+                        ? baseMinutes
+                        : Number(adjustment.departureMinutes || 0);
+                    rows.push({
+                        id: 'ADMIN-' + emp.id + '-' + dateKey,
+                        employeeId: Number(emp.id),
+                        employeeName: emp.name,
+                        shift: emp.shift,
+                        dayIndex,
+                        dayName: (weekDays.find(day => day.dayIndex === dayIndex) || {}).ar || '---',
+                        date: dateKey,
+                        leaveType: adjustment.type === 'leave' ? 'إجازة إدارية' : 'مغادرة إدارية',
+                        requestType: adjustment.type,
+                        durationMinutes: adjustment.type === 'departure' ? removedMinutes : 0,
+                        directSupervisor: adjustment.updatedBy || 'الإدارة',
+                        removedHours: removedMinutes / 60,
+                        status: 'APPROVED',
+                        reason: adjustment.note || '---'
+                    });
+                });
+            });
 
             const daySpec = exactWeeklySchedules[activeDayIndex];
             const offList = daySpec && Array.isArray(daySpec.off) ? daySpec.off : [];
@@ -2255,7 +2290,7 @@
             const dayObj = weekDays.find(d => Number(d.dayIndex) === Number(activeDayIndex));
             const dayName = dayObj?.ar || 'اليوم المحدد';
             const daySpec = exactWeeklySchedules[activeDayIndex] || {};
-            const hoursOf = emp => (emp.hourly?.[activeDayIndex] || []).filter(v => v !== null && v !== undefined && v !== false && v !== '').length;
+            const hoursOf = emp => getEmployeeScheduledMinutesForDate(emp, selectedScheduleDate || getDateKeyForDayIndex(activeDayIndex), activeDayIndex) / 60;
             const shiftName = emp => 'Shift ' + (emp.shift || '—');
             const table = (headers, rows) => rows.length
                 ? '<div class="overflow-x-auto rounded-xl border border-slate-700"><table class="w-full text-xs text-right"><thead class="bg-slate-950 text-slate-300"><tr>' + headers.map(h=>'<th class="px-3 py-2 whitespace-nowrap">'+h+'</th>').join('') + '</tr></thead><tbody class="divide-y divide-slate-800">' + rows.join('') + '</tbody></table></div>'
@@ -2334,6 +2369,7 @@
             const dayHrsEl = document.getElementById('agent-day-hours');
             const baseDayHrsEl = document.getElementById('agent-base-day-hours');
             const departureHrsEl = document.getElementById('agent-departure-hours');
+            const leaveHrsEl = document.getElementById('agent-leave-hours');
             const weekHrsEl = document.getElementById('agent-week-hours');
             const statusEl = document.getElementById('agent-day-status');
             const dayObj = weekDays.find(d => d.dayIndex === activeDayIndex);
@@ -2344,6 +2380,7 @@
                 dayHrsEl.textContent = '0 س';
                 if (baseDayHrsEl) baseDayHrsEl.textContent = '0 س';
                 if (departureHrsEl) departureHrsEl.textContent = '0 س';
+                if (leaveHrsEl) leaveHrsEl.textContent = '0 س';
                 weekHrsEl.textContent = '0 س';
                 statusEl.textContent = 'غير مدرج في جدول المناوبات';
                 renderAgentMyLeaves();
@@ -2363,6 +2400,7 @@
             dayHrsEl.textContent = `${dayHrs} س`;
             if (baseDayHrsEl) baseDayHrsEl.textContent = `${baseDayMinutes/60} س`;
             if (departureHrsEl) departureHrsEl.textContent = `${departureMinutes/60} س`;
+            if (leaveHrsEl) leaveHrsEl.textContent = `${dayAdjustment?.type === 'leave' ? baseDayMinutes/60 : 0} س`;
             weekHrsEl.textContent = `${weekHrs} س`;
             statusEl.textContent = dayAdjustment?.type === 'leave'
                 ? 'إجازة لهذا التاريخ'
