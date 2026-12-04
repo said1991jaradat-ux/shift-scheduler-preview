@@ -5214,6 +5214,9 @@ function showLoginError(message) {
             const opDate=getPalestineOperationalDateKey();
             const planned=await supabase.from('break_schedule_items').select('planned_start_at,is_exempt').eq('schedule_date',opDate).eq('employee_id',Number(employeeId)).maybeSingle();
             if(planned.error)return {ok:false,message:'تعذر التحقق من موعد الاستراحة.'};
+            if (window.isEmployeeBreakAllowedOnDate && !window.isEmployeeBreakAllowedOnDate(emp, opDate, planned.data?.planned_start_at)) {
+                return {ok:false,message:'تم تسجيل إجازة أو مغادرة قبل موعد الاستراحة لهذا اليوم. راجع المشرف.'};
+            }
             if(planned.data?.is_exempt)return {ok:false,message:'أنت مستثنى من التسلسل؛ راجع المشرف.'};
             if(planned.data?.planned_start_at&&Date.now()<new Date(planned.data.planned_start_at).getTime())return {ok:false,message:'لم يحِن موعد استراحتك بعد.'};
             const todayIndex = getPalestineClockParts().dayIndex;
