@@ -817,9 +817,9 @@
                             <th class="px-3 py-2.5 font-extrabold">الشفت</th>
                             <th class="px-3 py-2.5 font-extrabold">يوم الأسبوع</th>
                             <th class="px-3 py-2.5 font-extrabold">التاريخ</th>
-                            <th class="px-3 py-2.5 font-extrabold">نوع الإجازة</th>
+                            <th class="px-3 py-2.5 font-extrabold">نوع الإجراء</th>
                             <th class="px-3 py-2.5 font-extrabold">المشرف المباشر</th>
-                            <th class="px-3 py-2.5 font-extrabold">الساعات المحذوفة</th>
+                            <th class="px-3 py-2.5 font-extrabold">الساعات المحتسبة</th>
                             <th class="px-3 py-2.5 font-extrabold">الحالة</th>
                             <th class="px-3 py-2.5 font-extrabold">السبب</th>
                         </tr>
@@ -2040,26 +2040,43 @@
                 });
             });
 
-            const daySpec = exactWeeklySchedules[activeDayIndex];
-            const offList = daySpec && Array.isArray(daySpec.off) ? daySpec.off : [];
-            offList.forEach(offName => {
-                const alreadyHas = rows.some(x => x.employeeName.toLowerCase() === offName.toLowerCase() && x.date === selectedScheduleDate && x.status === 'APPROVED');
-                if (!alreadyHas) {
+            // Expand recurring weekly Off entries into the actual dates covered by the report.
+            const reportEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const reportStart = leaveReportPeriod === 'DAILY'
+                ? new Date(String(selectedScheduleDate || refDateStr) + 'T12:00:00')
+                : new Date(now.getFullYear(), now.getMonth(), now.getDate() - (leaveReportPeriod === 'WEEKLY' ? 7 : 30));
+            const reportDates = [];
+            if (leaveReportPeriod === 'DAILY') reportDates.push(String(selectedScheduleDate || refDateStr));
+            else {
+                for (const date = new Date(reportStart); date <= reportEnd; date.setDate(date.getDate() + 1)) {
+                    reportDates.push(date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0'));
+                }
+            }
+            reportDates.forEach(dateKey => {
+                const date = new Date(dateKey + 'T12:00:00');
+                const dayIndex = date.getDay();
+                const daySpec = exactWeeklySchedules[dayIndex];
+                const offList = daySpec && Array.isArray(daySpec.off) ? daySpec.off : [];
+                offList.forEach(offName => {
+                    const alreadyHas = rows.some(x => x.employeeName.toLowerCase() === offName.toLowerCase() && x.date === dateKey && x.status === 'APPROVED');
+                    if (alreadyHas) return;
                     const empObj = employees.find(e => e.name === offName);
                     rows.push({
-                        id: `OFF-${activeDayIndex}-${offName}`,
+                        id: `OFF-${dateKey}-${offName}`,
+                        employeeId: empObj ? Number(empObj.id) : 0,
                         employeeName: offName,
                         shift: empObj ? empObj.shift : 'A',
-                        dayIndex: activeDayIndex,
-                        dayName: activeDayObj ? activeDayObj.ar : '---',
-                        date: selectedScheduleDate || refDateStr,
+                        dayIndex,
+                        dayName: (weekDays.find(day => day.dayIndex === dayIndex) || {}).ar || '---',
+                        date: dateKey,
                         leaveType: 'إجازة مجدولة (Off)',
-                        directSupervisor: (dailySupervisors[activeDayIndex] && dailySupervisors[activeDayIndex][0]) || '---',
+                        requestType: 'leave',
+                        directSupervisor: (dailySupervisors[dayIndex] && dailySupervisors[dayIndex][0]) || '---',
                         removedHours: 0,
                         status: 'APPROVED',
                         reason: 'إجازة يومية في الجدول'
                     });
-                }
+                });
             });
 
             if (leaveReportPeriod === 'DAILY') {
