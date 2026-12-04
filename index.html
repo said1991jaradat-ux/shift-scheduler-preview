@@ -2993,7 +2993,7 @@
                         class="${nameBg} ${canEditEmp ? 'cursor-pointer' : ''} py-1 px-1 border-r border-slate-300 font-extrabold">
                         <div class="flex flex-col items-center gap-0.5">
                             <span>${escapeHtml(emp.name)}</span>
-                            ${dayAdjustment?.type === 'departure' ? `<span title="${escapeHtml(dayAdjustment.note || '')}" class="inline-flex rounded-md bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap">مغادرة ${escapeHtml(hourSlots[Number(dayAdjustment.departureSlot)] || '')}</span>` : ''}
+                            ${dayAdjustment?.type === 'departure' ? `<span title="${escapeHtml(dayAdjustment.note || '')}" class="inline-flex rounded-md bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap">مغادرة ${escapeHtml(hourSlots[Number(dayAdjustment.departureSlot)] || '')}${Number(dayAdjustment.departureMinute) === 30 ? ':30' : ':00'}</span>` : ''}
                             <span id="employee-live-status-${emp.id}" class="hidden inline-flex items-center gap-1 rounded-md bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> مداوم الآن حسب الجدول</span>
                             ${emp.onBreak ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap"><i data-lucide="coffee" class="w-3 h-3"></i> في استراحة <span id="hourly-break-timer-${emp.id}" data-break-start="${escapeHtml(emp.breakStartedAt || '')}" class="font-mono">${emp.breakStartedAt ? '...' : ''}</span></span>` : ''}
                         </div>
@@ -4977,7 +4977,7 @@ function showLoginError(message) {
             // schedule table, not through the private employee_data JSON payload.
             const dayActionsResult = await supabase
                 .from("employee_day_schedule_actions")
-                .select("employee_id,schedule_date,action_type,departure_slot,departure_minutes");
+                .select("employee_id,schedule_date,action_type,departure_slot,departure_minutes,departure_minute");
             if (dayActionsResult.error) throw dayActionsResult.error;
             employees.forEach(emp => {
                 const actions = (dayActionsResult.data || []).filter(row => Number(row.employee_id) === Number(emp.id));
@@ -4987,7 +4987,8 @@ function showLoginError(message) {
                         ...(merged[String(row.schedule_date)] || {}),
                         type: row.action_type,
                         departureSlot: row.departure_slot === null ? null : Number(row.departure_slot),
-                        departureMinutes: Number(row.departure_minutes || 0)
+                        departureMinutes: Number(row.departure_minutes || 0),
+                        departureMinute: Number(row.departure_minute || 0)
                     };
                 });
                 emp.dayAdjustments = merged;
