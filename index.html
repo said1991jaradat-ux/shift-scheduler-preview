@@ -5032,7 +5032,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             const targets = { ...(currentSchedule?.hourly_required_targets || {}) };
             weekDays.forEach(day => {
                 const row = Array.isArray(targets[day.dayIndex]) ? [...targets[day.dayIndex]] : new Array(24).fill(11);
-                row[0] = 5;
+                row[0] = Number(day.dayIndex) === 5 ? 2 : 5;
                 for (let h = 16; h < 24; h++) row[h] = 2;
                 targets[day.dayIndex] = row;
             });
@@ -5819,7 +5819,7 @@ function showLoginError(message) {
                 // اعتماد احتياج المناوبة الليلية: موظفان لكل ساعة من 16:00 حتى 23:00.
                 weekDays.forEach(day => {
                     if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
-                    hourlyRequiredTargets[day.dayIndex][0] = 5;
+                    hourlyRequiredTargets[day.dayIndex][0] = day.dayIndex === 5 ? 2 : 5;
                     for (let hour = 16; hour < 24; hour++) hourlyRequiredTargets[day.dayIndex][hour] = 2;
                 });
                 if (["Supervisor", "Team Leader"].includes(profile.role)) {
