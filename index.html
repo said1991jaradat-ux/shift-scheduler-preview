@@ -1246,6 +1246,13 @@
             const content = String(n?.title || "") + " " + String(n?.message || "");
             return /(?:دوام|الدوام|استراحة|الاستراحة|بريك|البريك).{0,80}(?:10|١٠|عشر)\s*دق|(?:10|١٠|عشر)\s*دق.{0,80}(?:دوام|الدوام|استراحة|الاستراحة|بريك|البريك)|work.{0,30}shift.{0,60}10\s*min|break.{0,60}10\s*min/i.test(content);
         }
+        function isEmployeeScheduledReminderRecipient(n) {
+            const profile = activeProfile;
+            return !!profile &&
+                profile.role === "Agent" &&
+                Number(n?.recipientEmployeeId ?? n?.recipient_employee_id) === Number(profile.employee_id);
+        }
+
         function showPersistentReminderPopups(items) {
             if (!Array.isArray(items) || !items.length) return;
             const modalId = "scheduled-reminder-popup";
@@ -1290,6 +1297,7 @@
                 id: row.id,
                 title: row.title,
                 message: row.message,
+                recipientEmployeeId: row.recipient_employee_id,
                 targetRole: "PERSONAL",
                 read: !!row.read_at,
                 createdAt: row.created_at
@@ -1301,8 +1309,10 @@
             notifications = [...incoming, ...localOnly].slice(0, 100);
             updateNotifBadge();
             if (fresh.length) {
-                const reminders = fresh.filter(isScheduledReminderNotification);
-                const regular = fresh.filter(n => !isScheduledReminderNotification(n));
+                const reminders = fresh.filter(n =>
+                    isScheduledReminderNotification(n) && isEmployeeScheduledReminderRecipient(n)
+                );
+                const regular = fresh.filter(n => !reminders.includes(n));
                 if (reminders.length) showPersistentReminderPopups(reminders);
                 if (regular.length) showToast(regular.length === 1
                     ? regular[0].title + ": " + regular[0].message
@@ -4136,6 +4146,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     const recentReminders = payload.notifications.filter(n => {
                         const created = new Date(n.createdAt || n.created_at || 0).getTime();
                         return isScheduledReminderNotification(n) &&
+                            isEmployeeScheduledReminderRecipient(n) &&
                             created >= recentCutoff &&
                             !shownScheduledReminderIds.has(String(n.id));
                     });
@@ -4552,7 +4563,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 notificationRefreshInProgress = true;
                 try {
                     const { data, error } = await supabase.from("user_notifications")
-                        .select("id,title,message,created_at,read_at")
+                        .select("id,title,message,recipient_employee_id,created_at,read_at")
                         .order("created_at", { ascending: false }).limit(100);
                     if (error) {
                         console.warn("Notification refresh failed:", error);
@@ -4575,6 +4586,8 @@ function showLoginError(message) {
         }
 
         async function loadUserData(profile) {
+            // Set the recipient context before the first notification snapshot is applied.
+            activeProfile = profile;
             const isManagerProfile = profile.role === "Supervisor" || profile.role === "Team Leader";
             const employeeResult = await supabase
                 .from(isManagerProfile ? "employees" : "employee_schedule_public")
@@ -4754,13 +4767,14 @@ function showLoginError(message) {
 
             let userNotifications;
             const notificationResult = await supabase.from("user_notifications")
-                .select("id,title,message,created_at,read_at")
+                .select("id,title,message,recipient_employee_id,created_at,read_at")
                 .order("created_at", { ascending: false }).limit(100);
             if (notificationResult.error) {
                 console.warn("Persistent notifications are not installed yet; local notifications remain available:", notificationResult.error.message);
             } else {
                 userNotifications = (notificationResult.data || []).map(row => ({
                     id: row.id, title: row.title, message: row.message,
+                    recipientEmployeeId: row.recipient_employee_id,
                     targetRole: "PERSONAL", read: !!row.read_at, createdAt: row.created_at
                 }));
             }
