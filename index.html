@@ -3931,9 +3931,12 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                                 <button onclick="logOperationalEmergency()" class="px-3.5 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold cursor-pointer">تسجيل طارئ</button>
                             </div>
                             <div class="space-y-1.5 max-h-40 overflow-y-auto">
-                                ${(wfmConfig.emergencies || []).map(ev => `<div class="rounded-xl bg-slate-900 border border-slate-800 p-2">
-                                    <div class="font-bold text-rose-300">${escapeHtml(ev.note)}</div>
-                                    <div class="text-[10px] text-slate-500 font-mono">${escapeHtml(ev.by)} • ${escapeHtml(new Date(ev.at).toLocaleString('ar-EG'))}</div>
+                                ${(wfmConfig.emergencies || []).map((ev, index) => `<div class="rounded-xl bg-slate-900 border border-slate-800 p-2 flex items-start justify-between gap-2">
+                                    <div class="min-w-0">
+                                        <div class="font-bold text-rose-300">${escapeHtml(ev.note)}</div>
+                                        <div class="text-[10px] text-slate-500 font-mono">${escapeHtml(ev.by)} • ${escapeHtml(new Date(ev.at).toLocaleString('ar-EG'))}</div>
+                                    </div>
+                                    ${currentSession?.role === 'Supervisor' && Number(currentSession.employeeId) === 19 ? `<button onclick="deleteOperationalEmergency(${index})" class="shrink-0 rounded-lg bg-rose-900/70 hover:bg-rose-700 px-2 py-1 text-xs font-bold text-white">حذف</button>` : ''}
                                 </div>`).join('') || '<div class="text-slate-500">لا توجد أحداث طارئة مسجلة.</div>'}
                             </div>
                         </div>
@@ -4139,6 +4142,21 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             showToast('تم تسجيل الحدث الطارئ وإرسال تنبيه.', 'warning');
         }
 
+        function deleteOperationalEmergency(index) {
+            if (!(currentSession?.role === 'Supervisor' && Number(currentSession.employeeId) === 19)) {
+                showToast('حذف أحداث الطوارئ متاح للمشرف العام فقط.', 'warning');
+                return;
+            }
+            if (!Array.isArray(wfmConfig.emergencies) || !wfmConfig.emergencies[index]) return;
+            const event = wfmConfig.emergencies[index];
+            if (!confirm('هل أنت متأكد من حذف هذا الحدث الطارئ؟')) return;
+            wfmConfig.emergencies.splice(index, 1);
+            addAuditEntry('حذف حدث طارئ تشغيلي', event.note, 'مركز الطوارئ');
+            saveStateToCloud();
+            clearWfmDraftGuard();
+            renderWfmHubContent();
+            showToast('تم حذف الحدث الطارئ.', 'success');
+        }
         async function createScheduleSnapshot() {
             const allowedShifts = ['A','B','C'].filter(canManageShift);
             if (!allowedShifts.length) return;
