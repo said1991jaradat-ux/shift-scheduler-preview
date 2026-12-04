@@ -1244,7 +1244,7 @@
         const shownScheduledReminderIds = new Set();
         function isScheduledReminderNotification(n) {
             const content = String(n?.title || "") + " " + String(n?.message || "");
-            return /تذكير|reminder|موعد.{0,18}(?:دوام|استراحة|بريك)|(?:دوام|استراحة|بريك).{0,24}(?:10|١٠|عشر)\s*دق|قبل.{0,16}(?:الدوام|الاستراحة|البريك)|work\s*shift|break\s*time/i.test(content);
+            return /(?:دوام|الدوام|استراحة|الاستراحة|بريك|البريك).{0,80}(?:10|١٠|عشر)\s*دق|(?:10|١٠|عشر)\s*دق.{0,80}(?:دوام|الدوام|استراحة|الاستراحة|بريك|البريك)|work.{0,30}shift.{0,60}10\s*min|break.{0,60}10\s*min/i.test(content);
         }
         function showPersistentReminderPopups(items) {
             if (!Array.isArray(items) || !items.length) return;
