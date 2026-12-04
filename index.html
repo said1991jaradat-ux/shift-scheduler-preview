@@ -2226,6 +2226,13 @@
             renderEmployeeBreakPanel();
         }
         function changeBreakScheduleDate(v){if(!v)return;selectedScheduleDate=v;activeDayIndex=new Date(v+'T12:00:00Z').getUTCDay();loadBreakScheduleData(v).then(renderWfmHubContent).catch(e=>showToast('تعذر تحميل المواعيد: '+e.message,'warning'));}
+        function recalculateBreakTimes(){
+            const dateKey=document.getElementById("break-schedule-date")?.value||selectedScheduleDate;
+            const day=new Date(dateKey+"T12:00:00Z").getUTCDay();
+            const parts=String(document.getElementById("break-schedule-start")?.value||"17:00").split(":").map(Number);
+            const roster=employees.filter(emp=>(emp.hourly?.[day]||[]).some(v=>v!==null&&v!==undefined&&v!==false&&v!=="")&&canManageEmployee(emp)).sort((a,b)=>compareEmployeesByStartTime(a,b,day));
+            roster.forEach((emp,i)=>{const input=document.getElementById("break-time-"+emp.id);const exempt=document.getElementById("break-exempt-"+emp.id)?.checked;if(input&&!exempt){const n=parts[0]*60+parts[1]+i*30;input.value=String(Math.floor(n/60)%24).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}});
+        }
         async function saveBreakSchedule(){
             if(!isManager())return;const dateKey=document.getElementById('break-schedule-date')?.value||selectedScheduleDate,day=new Date(dateKey+'T12:00:00Z').getUTCDay(),[h,m]=String(document.getElementById('break-schedule-start')?.value||'17:00').split(':').map(Number);
             const roster=employees.filter(emp=>(emp.hourly?.[day]||[]).some(v=>v!==null&&v!==undefined&&v!==false&&v!=='')&&canManageEmployee(emp)).sort((a,b)=>compareEmployeesByStartTime(a,b,day));
@@ -3027,7 +3034,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                         <p class="text-slate-400">حدد أول موعد، وسيتم توزيع المواعيد بفاصل 30 دقيقة. يمكنك تعديل موعد أي موظف أو استثناؤه بسبب ملف أو مهمة إضافية.</p>
                         <div class="grid sm:grid-cols-3 gap-2">
                             <label class="text-slate-300">تاريخ الجدول<input id="break-schedule-date" type="date" value="${dateKey}" onchange="changeBreakScheduleDate(this.value)" class="mt-1 w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-white"></label>
-                            <label class="text-slate-300">أول موعد<input id="break-schedule-start" type="time" value="17:00" class="mt-1 w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-white"></label>
+                            <label class="text-slate-300">أول موعد<input id="break-schedule-start" type="time" value="17:00" onchange="recalculateBreakTimes()" class="mt-1 w-full rounded-xl bg-slate-900 border border-slate-700 p-2 text-white"></label>
                             <div class="text-slate-400 self-end">مدة كل استراحة: 30 دقيقة</div>
                         </div>
                         <button onclick="saveBreakSchedule()" class="rounded-xl bg-sky-600 px-4 py-2 font-extrabold text-white">حفظ واعتماد المواعيد</button>
