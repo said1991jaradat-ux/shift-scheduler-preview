@@ -2260,7 +2260,7 @@
             const dateKey=document.getElementById("break-schedule-date")?.value||selectedScheduleDate;
             const day=new Date(dateKey+"T12:00:00Z").getUTCDay();
             const parts=String(document.getElementById("break-schedule-start")?.value||"17:00").split(":").map(Number);
-            const roster=employees.filter(emp=>(emp.hourly?.[day]||[]).some(v=>v!==null&&v!==undefined&&v!==false&&v!=="")&&canManageEmployee(emp)).sort((a,b)=>compareEmployeesByStartTime(a,b,day));
+            const roster=getBreakScheduleRoster(dateKey,day).filter(canManageEmployee);
             roster.forEach((emp,i)=>{const input=document.getElementById("break-time-"+emp.id);const exempt=document.getElementById("break-exempt-"+emp.id)?.checked;if(input&&!exempt){const n=parts[0]*60+parts[1]+i*30;input.value=String(Math.floor(n/60)%24).padStart(2,"0")+":"+String(n%60).padStart(2,"0");}});
         }
         async function saveBreakSchedule(){
