@@ -2349,6 +2349,9 @@
         };
         function renderEmployeeBreakPanel() {
             const panel = document.getElementById('employee-break-panel');
+            // لا تستبدل قائمة اختيار موظف التبديل أثناء فتحها أو تحديد الموظف؛ التحديث الحي يعيد رسم هذه اللوحة دوريًا.
+            const focusedSwapSelect = document.activeElement;
+            if (panel && focusedSwapSelect && focusedSwapSelect.id === 'break-swap-select' && panel.contains(focusedSwapSelect)) return;
             if (!panel || !currentSession) {
                 if (panel) panel.classList.add('hidden');
                 return;
