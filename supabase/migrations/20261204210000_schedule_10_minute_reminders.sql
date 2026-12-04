@@ -57,6 +57,10 @@ begin
            and slot.value <> 'null'::jsonb
            and slot.value <> 'false'::jsonb
            and slot.value <> '""'::jsonb
+           and not (
+               coalesce(e.employee_data -> 'offDays', '[]'::jsonb)
+               @> jsonb_build_array(extract(dow from v_schedule_date)::integer)
+           )
          group by e.id, e.employee_data
     loop
         -- Slot 0 starts at 08:00; slot 23 starts at 07:00 the next morning.
