@@ -1465,15 +1465,28 @@
             switchViewMode(viewMode);
             renderDayTabs();
             renderActiveView();
-            // Repaint the seven day tabs after the authenticated shell becomes visible.
-            requestAnimationFrame(() => {
+            // Render the complete seven-day strip only after the authenticated
+            // shell has completed its first layout. Retry after layout settles
+            // so login/session restoration cannot leave the strip empty.
+            const repaintDayTabs = () => {
                 const dayTabs = document.getElementById('day-tabs-container');
-                if (dayTabs) {
-                    dayTabs.style.display = 'flex';
-                    dayTabs.style.visibility = 'visible';
-                    renderDayTabs();
+                if (!dayTabs) {
+                    console.error('[WFM] day-tabs-container is missing from the page.');
+                    return;
                 }
+                dayTabs.style.display = 'flex';
+                dayTabs.style.visibility = 'visible';
+                renderDayTabs();
+                const renderedCount = dayTabs.querySelectorAll('button').length;
+                if (renderedCount !== 7) {
+                    console.error('[WFM] Expected 7 day tabs, rendered:', renderedCount);
+                }
+            };
+            requestAnimationFrame(() => {
+                requestAnimationFrame(repaintDayTabs);
             });
+            setTimeout(repaintDayTabs, 150);
+            setTimeout(repaintDayTabs, 600);
             if (window.lucide) lucide.createIcons();
         }
 
