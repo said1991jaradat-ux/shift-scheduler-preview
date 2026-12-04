@@ -2491,7 +2491,7 @@
             const monthTotals = getEmployeeMonthToDateTotals(emp);
             const dayAdjustment = getEmployeeDayAdjustment(emp, activeDateKey);
             titleEl.textContent = emp.name + ' (Shift ' + emp.shift + ') — يوم ' + (dayObj ? dayObj.ar : '');
-            metaEl.textContent = 'الرقم الوظيفي: ' + (emp.empCode || '---') + ' • المهارة: ' + (emp.skill || '---') + ' • رصيد الإجازات (سنوي/مرضي): ' + (emp.leaveBalance || '14 / 10') +
+            metaEl.textContent = 'الرقم الوظيفي: ' + (emp.employeeNumber || emp.empCode || '---') + ' • المهارة: ' + (emp.skill || '---') + ' • رصيد الإجازات (سنوي/مرضي): ' + (emp.leaveBalance || '14 / 10') +
                 (dayAdjustment?.note ? ' • ملاحظة إدارية: ' + dayAdjustment.note : '');
             dayHrsEl.textContent = dayHrs + ' س';
             if (baseDayHrsEl) baseDayHrsEl.textContent = (baseDayMinutes/60) + ' س';
@@ -3107,7 +3107,7 @@
                         if (filterShift !== 'ALL' && emp.shift !== filterShift) return false;
                         if (filterSkill !== 'ALL' && (emp.skill || 'Technical Support') !== filterSkill) return false;
                         if (searchQuery) {
-                            const hay = `${emp.name} ${emp.empCode || ''} ${emp.skill || ''} ${emp.role || ''}`.toLowerCase();
+                            const hay = `${emp.name} ${emp.employeeNumber || ''} ${emp.empCode || ''} ${emp.skill || ''} ${emp.role || ''}`.toLowerCase();
                             if (!hay.includes(searchQuery)) return false;
                         }
                         // Keep all other employees visible, even if their hours are not assigned yet.
@@ -3543,7 +3543,7 @@
                         </thead>
                         <tbody class="divide-y divide-slate-800/70">
                             ${employees.slice().sort((a, b) => compareEmployeesByStartTime(a, b)).map(emp => `<tr>
-                                <td class="p-2 font-mono text-slate-400">${escapeHtml(emp.empCode || '')}</td>
+                                <td class="p-2 font-mono text-slate-400">${escapeHtml(emp.employeeNumber || emp.empCode || '')}</td>
                                 <td class="p-2 font-extrabold text-white">${escapeHtml(emp.name)}</td>
                                 <td class="p-2">${escapeHtml(emp.role)}</td>
                                 <td class="p-2 text-cyan-300 font-bold">${escapeHtml(emp.skill || 'Technical Support')}</td>
