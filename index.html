@@ -560,6 +560,42 @@
                     </div>
                 </div>
                 <div id="monthly-summary-grid" class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs"></div>
+
+                <div id="admin-monthly-hours-panel" class="manager-only border-t border-slate-800 pt-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div>
+                            <h4 class="font-black text-white">ملخص ساعات الموظفين الشهري</h4>
+                            <p id="admin-monthly-hours-period" class="text-[11px] text-slate-400">من أول الشهر حتى اليوم</p>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <input id="admin-monthly-hours-search" type="search" oninput="renderAdminMonthlyHours()" placeholder="ابحث باسم الموظف أو رقمه" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                            <select id="admin-monthly-hours-shift" onchange="renderAdminMonthlyHours()" class="bg-slate-950 border border-slate-700 rounded-lg px-3 py-2 text-xs text-white">
+                                <option value="ALL">جميع الشفتات</option>
+                                <option value="A">Shift A — صباحي</option>
+                                <option value="B">Shift B — مسائي</option>
+                                <option value="C">Shift C — ليلي</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="admin-monthly-hours-kpis" class="grid grid-cols-2 lg:grid-cols-4 gap-2 text-xs"></div>
+                    <div class="overflow-x-auto rounded-xl border border-slate-800">
+                        <table class="w-full min-w-[850px] text-xs text-center">
+                            <thead class="bg-slate-950 text-slate-300">
+                                <tr>
+                                    <th class="p-3 text-right">الموظف / الرقم الوظيفي</th>
+                                    <th class="p-3">الشفت</th>
+                                    <th class="p-3">طبيعة الدوام</th>
+                                    <th class="p-3">ساعات الجدول</th>
+                                    <th class="p-3">خصم المغادرات</th>
+                                    <th class="p-3">خصم الإجازات</th>
+                                    <th class="p-3 text-emerald-300">الصافي المطلوب</th>
+                                </tr>
+                            </thead>
+                            <tbody id="admin-monthly-hours-tbody" class="divide-y divide-slate-800"></tbody>
+                        </table>
+                    </div>
+                    <p class="text-[10px] text-slate-500">الصافي المطلوب = ساعات الجدول بعد خصم المغادرات والإجازات المعتمدة أو الإدارية. لموظفي الدوام الجزئي لا تُحتسب ساعات أيام الإجازة ضمن ساعات الدوام.</p>
+                </div>
             </section>
 
             <!-- Legend & Quick Guide -->
@@ -3486,6 +3522,81 @@
             }).join('');
         }
 
+        function renderAdminMonthlyHours() {
+            const panel = document.getElementById('admin-monthly-hours-panel');
+            const tbody = document.getElementById('admin-monthly-hours-tbody');
+            const kpis = document.getElementById('admin-monthly-hours-kpis');
+            if (!panel || !tbody || !kpis || !isManager()) return;
+
+            const picker = document.getElementById('monthly-plan-picker');
+            const selectedMonth = picker?.value || '2026-12';
+            const [year, month] = selectedMonth.split('-').map(Number);
+            const daysInMonth = new Date(year, month, 0).getDate();
+            const todayParts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Hebron', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).formatToParts(new Date());
+            const getPart = type => todayParts.find(part => part.type === type)?.value || '';
+            const todayYear = Number(getPart('year'));
+            const todayMonth = Number(getPart('month'));
+            const todayDay = Number(getPart('day'));
+            const isCurrentMonth = year === todayYear && month === todayMonth;
+            const isFutureMonth = year > todayYear || (year === todayYear && month > todayMonth);
+            const endDay = isCurrentMonth ? todayDay : (isFutureMonth ? 0 : daysInMonth);
+            const period = document.getElementById('admin-monthly-hours-period');
+            if (period) period.textContent = endDay
+                ? 'الفترة: 01/' + String(month).padStart(2,'0') + '/' + year + ' حتى ' + String(endDay).padStart(2,'0') + '/' + String(month).padStart(2,'0') + '/' + year
+                : 'لا توجد أيام مستحقة في هذا الشهر بعد';
+
+            const search = String(document.getElementById('admin-monthly-hours-search')?.value || '').trim().toLowerCase();
+            const shift = document.getElementById('admin-monthly-hours-shift')?.value || 'ALL';
+            const scopedEmployees = employees.filter(emp => canManageEmployee(emp));
+            const rows = scopedEmployees.map(emp => {
+                let baseMinutes = 0, requiredMinutes = 0, departureMinutes = 0, leaveMinutes = 0;
+                for (let day = 1; day <= endDay; day++) {
+                    const dateKey = year + '-' + String(month).padStart(2,'0') + '-' + String(day).padStart(2,'0');
+                    const date = new Date(dateKey + 'T12:00:00Z');
+                    const dayIndex = date.getUTCDay();
+                    const base = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex, true);
+                    const required = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex);
+                    const adjustment = getEmployeeDayAdjustment(emp, dateKey);
+                    const isPartTime = emp?.employmentType === 'part-time';
+                    if (!(isPartTime && adjustment?.type === 'leave')) baseMinutes += base;
+                    requiredMinutes += required;
+                    if (adjustment?.type === 'leave') {
+                        if (!isPartTime) leaveMinutes += base;
+                    } else if (adjustment?.type === 'departure') {
+                        departureMinutes += Math.max(0, base - required);
+                    }
+                }
+                return { emp, baseMinutes, requiredMinutes, departureMinutes, leaveMinutes };
+            }).filter(row => {
+                const emp = row.emp;
+                const employeeNumber = String(emp.employeeNumber || emp.empCode || '');
+                const haystack = (String(emp.name || '') + ' ' + employeeNumber).toLowerCase();
+                return (shift === 'ALL' || String(emp.shift) === shift) && (!search || haystack.includes(search));
+            }).sort((a,b) => compareEmployeesByStartTime(a.emp,b.emp));
+
+            const sum = key => rows.reduce((total,row) => total + row[key],0);
+            const formatHours = minutes => (minutes / 60).toLocaleString('ar-PS',{minimumFractionDigits:0,maximumFractionDigits:1}) + ' س';
+            const cards = [
+                ['ساعات الجدول',sum('baseMinutes'),'text-sky-300'],
+                ['خصم المغادرات',sum('departureMinutes'),'text-amber-300'],
+                ['خصم الإجازات',sum('leaveMinutes'),'text-rose-300'],
+                ['صافي الساعات المطلوبة',sum('requiredMinutes'),'text-emerald-300']
+            ];
+            kpis.innerHTML = cards.map(([label,value,color]) => `<div class="rounded-xl bg-slate-950 border border-slate-800 p-3"><div class="text-slate-400">${label}</div><div class="mt-1 text-lg font-black ${color}">${formatHours(value)}</div></div>`).join('');
+            tbody.innerHTML = rows.length ? rows.map(({emp,baseMinutes,requiredMinutes,departureMinutes,leaveMinutes}) => `
+                <tr class="hover:bg-slate-800/50">
+                    <td class="p-3 text-right"><div class="font-extrabold text-white">${escapeHtml(emp.name)}</div><div class="text-[10px] text-slate-400">${escapeHtml(emp.employeeNumber || emp.empCode || 'بدون رقم وظيفي')}</div></td>
+                    <td class="p-3 font-bold text-sky-300">Shift ${escapeHtml(emp.shift)}</td>
+                    <td class="p-3 text-slate-300">${emp.employmentType === 'part-time' ? 'جزئي' : 'كامل'}</td>
+                    <td class="p-3 text-slate-200">${formatHours(baseMinutes)}</td>
+                    <td class="p-3 text-amber-300">${formatHours(departureMinutes)}</td>
+                    <td class="p-3 text-rose-300">${formatHours(leaveMinutes)}</td>
+                    <td class="p-3 font-black text-emerald-300">${formatHours(requiredMinutes)}</td>
+                </tr>`).join('') : '<tr><td colspan="7" class="p-5 text-slate-400">لا توجد نتائج مطابقة.</td></tr>';
+        }
+
         function renderMonthlyView() {
             const picker = document.getElementById('monthly-plan-picker');
             if (picker && !picker.value) picker.value = '2026-12';
@@ -3515,6 +3626,7 @@
                     <div class="text-slate-400">إجمالي الساعات المتوقعة: <strong class="text-amber-300">${monthHours} س</strong></div>
                 </div>`;
             }).join('');
+            renderAdminMonthlyHours();
         }
 
         function openWfmHubModal(tab = 'directory') {
