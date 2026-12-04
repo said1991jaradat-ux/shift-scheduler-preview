@@ -426,10 +426,6 @@
                             </div>
                             <div class="mt-2 text-[10px] text-slate-400">المجدول حتى اليوم: <b id="agent-month-base-hours" class="text-sky-300">0 س</b> • المغادرات: <b id="agent-month-departure-hours" class="text-amber-300">0 س</b> • الإجازات: <b id="agent-month-leave-hours" class="text-rose-300">0 س</b></div>
                         </div>
-                        <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
-                            <span class="text-slate-400">حالة اليوم: </span>
-                            <span id="agent-day-status" class="font-black text-amber-300">---</span>
-                        </div>
                         <button onclick="openLeaveRequestModal()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-extrabold flex items-center gap-1.5 cursor-pointer">
                             <i data-lucide="calendar-plus" class="w-4 h-4"></i>
                             <span>تقديم طلب إجازة</span>
@@ -2527,7 +2523,6 @@
             const monthBaseEl = document.getElementById('agent-month-base-hours');
             const monthDepartureEl = document.getElementById('agent-month-departure-hours');
             const monthLeaveEl = document.getElementById('agent-month-leave-hours');
-            const statusEl = document.getElementById('agent-day-status');
             const dayObj = weekDays.find(d => d.dayIndex === activeDayIndex);
             const monthTotalEl = document.getElementById('agent-month-total-required');
             const monthRemainingEl = document.getElementById('agent-month-remaining');
@@ -2550,7 +2545,6 @@
                 if (leaveHrsEl) leaveHrsEl.textContent = '0 س';
                 weekHrsEl.textContent = '0 س';
                 setMonthZero();
-                statusEl.textContent = 'غير مدرج في جدول المناوبات';
                 renderAgentMyLeaves();
                 return;
             }
@@ -2580,11 +2574,6 @@
             if (monthBaseEl) monthBaseEl.textContent = (monthTotals.baseMinutes/60) + ' س';
             if (monthDepartureEl) monthDepartureEl.textContent = (monthTotals.departureMinutes/60) + ' س';
             if (monthLeaveEl) monthLeaveEl.textContent = (monthTotals.leaveMinutes/60) + ' س';
-            statusEl.textContent = dayAdjustment?.type === 'leave'
-                ? 'إجازة لهذا التاريخ'
-                : dayAdjustment?.type === 'departure'
-                    ? 'مغادرة مبكرة — ' + (Number(dayAdjustment.departureMinutes || 0) / 60) + ' ساعة'
-                    : (dayHrs > 0 ? 'دوام مطلوب (' + dayHrs + ' ساعة)' : 'إجازة (Off)');
             renderAgentMyLeaves();
         }
 
@@ -2962,7 +2951,7 @@
                 return;
             }
             // Hide the break controls on weekly off days and approved leave days.
-            if (!scheduledToday && !active) { panel.classList.add('hidden'); return; }
+            if (!scheduledToday) { panel.classList.add('hidden'); return; }
             panel.classList.remove('hidden');
             const started = emp.breakStartedAt ? new Date(emp.breakStartedAt).getTime() : 0;
             const usedAt = emp.breakUsedAt ? new Date(emp.breakUsedAt).getTime() : 0;
