@@ -2493,7 +2493,7 @@
             let monthRequiredMinutes = 0, monthWorkDays = 0;
 
             const normalizeSupervisorName = value => String(value || '')
-                .trim().toLowerCase().replace(/\s+/g, ' ').replace(/\s*\\([^)]*\\)\s*/g, '').trim();
+                .trim().toLowerCase().replace(/\s+/g, ' ').replace(/\s*\([^)]*\)\s*/g, '').trim();
             const employeeNameKey = normalizeSupervisorName(emp?.name);
             const supervisorAliases = {
                 'hindi': ['hindi', 'samah', 'سماح', 'سامح'],
