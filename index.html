@@ -4235,7 +4235,25 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }
         }
         let breakScheduleRefreshTimer=null;
-        function queueBreakScheduleRefresh(){if(breakScheduleRefreshTimer)clearTimeout(breakScheduleRefreshTimer);breakScheduleRefreshTimer=setTimeout(()=>loadBreakScheduleData().catch(e=>console.warn('Break schedule refresh failed',e)),150);}
+        async function refreshBreakScheduleView(){
+            if(!activeProfile||!activeUserId)return;
+            const dateKey=document.getElementById("break-schedule-date")?.value||selectedScheduleDate||getPalestineOperationalDateKey();
+            try{
+                await loadBreakScheduleData(dateKey);
+                if(currentSession?.role==="Agent")renderEmployeeBreakPanel();
+                const hubModal=document.getElementById("wfm-hub-modal");
+                if(hubModal&&!hubModal.classList.contains("hidden")&&isManager())renderWfmHubContent();
+            }catch(error){
+                console.warn("Break schedule refresh failed:",error);
+            }
+        }
+        function queueBreakScheduleRefresh(){
+            if(breakScheduleRefreshTimer)clearTimeout(breakScheduleRefreshTimer);
+            breakScheduleRefreshTimer=setTimeout(()=>{
+                breakScheduleRefreshTimer=null;
+                refreshBreakScheduleView();
+            },120);
+        }
         function queueBreakRealtimeRefresh() {
             if (breakRefreshTimer) clearTimeout(breakRefreshTimer);
             breakRefreshTimer = setTimeout(() => refreshBreakSessionsOnly().catch(err => console.warn("Break refresh error:", err)), 80);
