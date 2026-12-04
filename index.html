@@ -1247,10 +1247,10 @@
             return /(?:دوام|الدوام|استراحة|الاستراحة|بريك|البريك).{0,80}(?:10|١٠|عشر)\s*دق|(?:10|١٠|عشر)\s*دق.{0,80}(?:دوام|الدوام|استراحة|الاستراحة|بريك|البريك)|work.{0,30}shift.{0,60}10\s*min|break.{0,60}10\s*min/i.test(content);
         }
         function isEmployeeScheduledReminderRecipient(n) {
+            // هذا الاستعلام يعيد للمستخدم إشعارات حسابه فقط وفق RLS في Supabase.
+            // لذلك لا نعتمد على تطابق employee_id الذي قد يختلف بين ملف الحساب وسجل الإشعار.
             const profile = window.activeProfile;
-            return !!profile &&
-                profile.role === "Agent" &&
-                Number(n?.recipientEmployeeId ?? n?.recipient_employee_id) === Number(profile.employee_id);
+            return !!profile && profile.role === "Agent";
         }
 
         function showPersistentReminderPopups(items) {
@@ -2424,11 +2424,17 @@
             const isToday = dateKey === todayKey;
             const currentHourIndex = isToday ? getPalestineClockParts().hourIndex : -1;
             return employees.filter(emp => {
+                // لا تستبعد الموظف الذي بدأ الاستراحة؛ يجب أن يبقى ظاهرًا للزملاء
+                // حتى لو انتهت خانة دوامه في الجدول اليومي.
+                if (isToday && emp.onBreak) return true;
                 const slots = emp.hourly?.[dayIndex] || [];
                 return slots.some((value, index) =>
                     Boolean(value) && (!isToday || index >= currentHourIndex)
                 );
-            }).sort((a, b) => compareEmployeesByStartTime(a, b, dayIndex));
+            }).sort((a, b) => {
+                if (isToday && Boolean(a.onBreak) !== Boolean(b.onBreak)) return a.onBreak ? -1 : 1;
+                return compareEmployeesByStartTime(a, b, dayIndex);
+            });
         }
 
         function recalculateBreakTimes(){
@@ -2495,9 +2501,11 @@
             const isToday = dateKey === getPalestineOperationalDateKey();
             const roster = getBreakScheduleRoster(dateKey, dayIndex).filter(emp => Number(emp.id) !== Number(currentEmployeeId)).map(emp => {
                 const row = breakScheduleItems.find(x => x.schedule_date === dateKey && Number(x.employee_id) === Number(emp.id));
-                if (!row || row.is_exempt) return null;
                 const onBreakNow = isToday && !!emp.onBreak;
-                if (!row.planned_start_at && !onBreakNow) return null;
+                // الاستراحة الجارية لها الأولوية: أبقِ الموظف ظاهرًا حتى لو لم يوجد
+                // سجل موعد أو كان مستثنى من التسلسل، واعرض حالته بدل حذفه.
+                if ((!row || row.is_exempt) && !onBreakNow) return null;
+                if (!row?.planned_start_at && !onBreakNow) return null;
                 const plannedAt = row.planned_start_at ? new Date(row.planned_start_at).getTime() : 0;
                 // اعرض من هو في الاستراحة حاليًا حتى لو تجاوز موعده، وأخفِ المواعيد المنتهية لغير النشطين.
                 if (isToday && !onBreakNow && (!Number.isFinite(plannedAt) || plannedAt <= now)) return null;
