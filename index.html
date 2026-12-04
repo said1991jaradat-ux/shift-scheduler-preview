@@ -907,6 +907,36 @@
                     </div>
                 </div>
 
+                <div id="emp-day-adjustment-section" class="hidden rounded-2xl border border-amber-500/40 bg-amber-950/15 p-3 space-y-3">
+                    <div>
+                        <div class="font-extrabold text-amber-200">إجراء إداري على يوم محدد</div>
+                        <p class="text-[11px] text-slate-400 mt-1">يُطبّق على التاريخ المختار فقط، ولا يغيّر أيام الدوام الأسبوعية الأخرى.</p>
+                    </div>
+                    <div class="grid sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block font-bold text-slate-300 mb-1">تاريخ الإجراء:</label>
+                            <input type="date" id="emp-day-adjustment-date" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-300 mb-1">نوع الإجراء:</label>
+                            <select id="emp-day-adjustment-type" onchange="toggleEmployeeDayAdjustmentFields()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                                <option value="none">بدون إجراء / إلغاء تعديل اليوم</option>
+                                <option value="leave">إجازة لهذا اليوم</option>
+                                <option value="departure">مغادرة مبكرة</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="emp-day-departure-wrap" class="hidden">
+                        <label class="block font-bold text-slate-300 mb-1">وقت المغادرة:</label>
+                        <select id="emp-day-departure-slot" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-amber-300 font-mono"></select>
+                        <p class="text-[11px] text-slate-400 mt-1">سيبقى الموظف مجدولًا حتى الوقت المحدد، وتُزال الساعات اللاحقة في هذا اليوم فقط.</p>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-300 mb-1">الملاحظات / السبب:</label>
+                        <textarea id="emp-day-adjustment-note" rows="2" maxlength="500" placeholder="اكتب سبب الإجازة أو المغادرة التي أُدخلت إداريًا..." class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white"></textarea>
+                    </div>
+                </div>
+
                 <div>
                     <label class="block font-bold text-slate-300 mb-1">سبب التعديل / ملاحظات إدارية (Audit):</label>
                     <input type="text" id="emp-audit-reason-input" placeholder="مثال: تعديل شفت أو مهارة بناءً على متطلبات التشغيل"
@@ -2280,6 +2310,8 @@
         function populateModalSelects() {
             const startSelect = document.getElementById('emp-start-hour');
             startSelect.innerHTML = hourSlots.map((label, idx) => `<option value="${idx}">${label}</option>`).join('');
+            const departureSelect = document.getElementById('emp-day-departure-slot');
+            if (departureSelect) departureSelect.innerHTML = hourSlots.map((label, idx) => '<option value="' + idx + '">' + label + '</option>').join('');
         }
 
         function getSelectedWeekDates() {
@@ -2299,6 +2331,43 @@
                 };
             });
         }
+
+        function getDateKeyForDayIndex(dayIndex) {
+            const matchingDay = getSelectedWeekDates().find(day => Number(day.dayIndex) === Number(dayIndex));
+            return matchingDay?.dateKey || selectedScheduleDate;
+        }
+
+        function getActiveScheduleDateKey() {
+            return getDateKeyForDayIndex(activeDayIndex);
+        }
+
+        function getEmployeeDayAdjustment(emp, dateKey) {
+            const value = emp?.dayAdjustments?.[dateKey];
+            return value && typeof value === 'object' ? value : null;
+        }
+
+        function getEmployeeHoursForDate(emp, dateKey, dayIndex = null) {
+            const index = dayIndex === null
+                ? new Date(String(dateKey) + 'T12:00:00').getDay()
+                : Number(dayIndex);
+            const base = Array.isArray(emp?.hourly?.[index]) ? emp.hourly[index] : new Array(24).fill(null);
+            const adjustment = getEmployeeDayAdjustment(emp, dateKey);
+            if (!adjustment) return base;
+            if (adjustment.type === 'leave') return new Array(24).fill(null);
+            if (adjustment.type === 'departure') {
+                const cutoff = Number(adjustment.departureSlot);
+                if (!Number.isInteger(cutoff) || cutoff < 0 || cutoff > 24) return base;
+                return base.map((value, slot) => slot >= cutoff ? null : value);
+            }
+            return base;
+        }
+
+        function getEmployeeHoursForActiveDay(emp, dayIndex = activeDayIndex) {
+            return getEmployeeHoursForDate(emp, getDateKeyForDayIndex(dayIndex), dayIndex);
+        }
+
+        window.getEffectiveEmployeeHoursForDate = getEmployeeHoursForDate;
+        window.getScheduleDateKeyForDayIndex = getDateKeyForDayIndex;
 
         function selectScheduleDate(value) {
             if (!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(String(value || ''))) {
