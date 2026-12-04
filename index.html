@@ -4105,6 +4105,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             if (realtimePollTimer) { clearInterval(realtimePollTimer); realtimePollTimer = null; }
             if (breakRealtimePollTimer) { clearInterval(breakRealtimePollTimer); breakRealtimePollTimer = null; }
             if (breakSchedulePollTimer) { clearInterval(breakSchedulePollTimer); breakSchedulePollTimer = null; }
+            if (notificationPollTimer) { clearInterval(notificationPollTimer); notificationPollTimer = null; }
             setRealtimeStatus("waiting", "جاري الاتصال بالمزامنة...");
             const channel = supabase.channel("shift-scheduler-live-" + profile.id + "-" + Date.now())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
@@ -4165,10 +4166,21 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     refreshBreakScheduleView();
                 }
             }, 2000);
+
+            // Independent notification fallback: do not rely on Realtime delivery
+            // or the broader schedule fingerprint to refresh badges and toasts.
+            notificationPollTimer = setInterval(() => {
+                if (document.visibilityState !== "hidden" && activeProfile && activeUserId) {
+                    queueNotificationRealtimeRefresh();
+                }
+            }, 3000);
         }
 
         document.addEventListener("visibilitychange", () => {
-            if (document.visibilityState === "visible" && activeProfile && activeUserId) queueRealtimeRefresh();
+            if (document.visibilityState === "visible" && activeProfile && activeUserId) {
+                queueRealtimeRefresh();
+                queueNotificationRealtimeRefresh();
+            }
         });
 
         window.addEventListener("online", () => {
@@ -4326,20 +4338,29 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }, 350);
         }
 
-                let notificationRefreshTimer = null;
+        let notificationRefreshTimer = null;
+        let notificationPollTimer = null;
+        let notificationRefreshInProgress = false;
         function queueNotificationRealtimeRefresh() {
             if (notificationRefreshTimer) clearTimeout(notificationRefreshTimer);
             notificationRefreshTimer = setTimeout(async () => {
                 notificationRefreshTimer = null;
-                if (!activeProfile || !activeUserId) return;
-                const { data, error } = await supabase.from("user_notifications")
-                    .select("id,title,message,created_at,read_at")
-                    .order("created_at", { ascending: false }).limit(100);
-                if (error) {
-                    console.warn("Real-time notification refresh failed:", error);
-                    return;
+                if (!activeProfile || !activeUserId || notificationRefreshInProgress) return;
+                notificationRefreshInProgress = true;
+                try {
+                    const { data, error } = await supabase.from("user_notifications")
+                        .select("id,title,message,created_at,read_at")
+                        .order("created_at", { ascending: false }).limit(100);
+                    if (error) {
+                        console.warn("Notification refresh failed:", error);
+                        return;
+                    }
+                    window.applyRealtimeNotifications?.(data || []);
+                } catch (error) {
+                    console.warn("Notification refresh failed:", error);
+                } finally {
+                    notificationRefreshInProgress = false;
                 }
-                window.applyRealtimeNotifications?.(data || []);
             }, 120);
         }
 
