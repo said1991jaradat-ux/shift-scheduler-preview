@@ -2063,14 +2063,20 @@
         }
 
         function getSelectedWeekDates() {
-            const selected = new Date(selectedScheduleDate + 'T12:00:00');
-            const saturdayOffset = (selected.getDay() + 1) % 7;
-            const start = new Date(selected);
-            start.setDate(start.getDate() - saturdayOffset);
-            return weekDays.map((d, i) => {
+            // Display the seven-day sequence from the selected operational date,
+            // keeping the underlying Sunday=0 ... Saturday=6 day indexes unchanged.
+            const start = new Date(selectedScheduleDate + 'T12:00:00');
+            return Array.from({ length: 7 }, (_, offset) => {
                 const date = new Date(start);
-                date.setDate(start.getDate() + i);
-                return { ...d, date, dateKey: date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0') };
+                date.setDate(start.getDate() + offset);
+                const dayIndex = date.getDay();
+                const dayInfo = weekDays.find(day => day.dayIndex === dayIndex) || {};
+                return {
+                    ...dayInfo,
+                    dayIndex,
+                    date,
+                    dateKey: date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0')
+                };
             });
         }
 
