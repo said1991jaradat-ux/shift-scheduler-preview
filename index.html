@@ -2413,15 +2413,17 @@
             const maxVal = Math.max(15, ...points.map(point => point.staffCount), ...points.map(point => point.required));
             container.style.gridTemplateColumns = 'repeat(9, minmax(0, 1fr))';
             container.classList.remove('sm:grid-cols-24');
-            container.innerHTML = points.map(point => {
+            container.innerHTML = points.map((point, index) => {
                 const { hour, dayLabel, staffCount: cur, required: req } = point;
                 const isShort = cur < req;
+                const isCurrentHour = index === 4;
                 const heightPct = Math.max(12, Math.min(100, Math.round((cur / maxVal) * 100)));
                 const timeLabel = String(hour).padStart(2, '0') + ':00';
-                return `<div class="flex flex-col items-center justify-end h-full min-w-0 group" title="${dayLabel} ${timeLabel}: متوفر ${cur} / مطلوب ${req}">
-                    <span class="text-[9px] font-mono ${isShort ? 'text-rose-400 font-black' : 'text-slate-400'}">${cur}</span>
-                    <div class="w-full rounded-t ${isShort ? 'bg-rose-500/85' : 'bg-emerald-400/80'} transition-all" style="height:${heightPct}%"></div>
-                    <span class="text-[8px] font-mono text-slate-500 mt-0.5">${timeLabel}</span>
+                return `<div class="flex flex-col items-center justify-end h-full min-w-0 group rounded-lg ${isCurrentHour ? 'bg-sky-500/15 ring-2 ring-sky-400 ring-inset px-0.5' : ''}" title="${dayLabel} ${timeLabel}${isCurrentHour ? ' (الساعة الحالية)' : ''}: متوفر ${cur} / مطلوب ${req}">
+                    <span class="text-[9px] font-mono ${isCurrentHour ? 'text-sky-300 font-black' : (isShort ? 'text-rose-400 font-black' : 'text-slate-400')}">${cur}</span>
+                    <div class="w-full rounded-t ${isShort ? 'bg-rose-500/85' : 'bg-emerald-400/80'} ${isCurrentHour ? 'ring-2 ring-sky-300 ring-inset' : ''} transition-all" style="height:${heightPct}%"></div>
+                    <span class="text-[8px] font-mono ${isCurrentHour ? 'text-sky-200 font-black' : 'text-slate-500'} mt-0.5">${timeLabel}</span>
+                    ${isCurrentHour ? '<span class="text-[7px] text-sky-300 font-black leading-none mt-0.5">الآن</span>' : ''}
                 </div>`;
             }).join('');
         }
