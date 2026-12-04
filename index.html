@@ -2145,7 +2145,11 @@
         }
 
         function getHourStaffCount(dayIdx, h, empList = employees) {
-            let count = empList.filter(e => e.hourly[dayIdx] && e.hourly[dayIdx][h] !== null).length;
+            const dateKey = getDateKeyForDayIndex(dayIdx);
+            let count = empList.filter(e => {
+                const hours = getEmployeeHoursForDate(e, dateKey, dayIdx);
+                return hours[h] !== null && hours[h] !== undefined;
+            }).length;
             if (h >= 16) {
                 const supName = dailySupervisors[dayIdx] && dailySupervisors[dayIdx][h];
                 if (supName && supName.trim() !== '') count += 1;
@@ -2296,8 +2300,9 @@
                 return;
             }
 
-            const dayHrs = (emp.hourly[activeDayIndex] || []).filter(x => x !== null).length;
-            const weekHrs = weekDays.reduce((acc, d) => acc + ((emp.hourly[d.dayIndex] || []).filter(x => x !== null).length), 0);
+            const activeDateKey = getActiveScheduleDateKey();
+            const dayHrs = getEmployeeHoursForDate(emp, activeDateKey, activeDayIndex).filter(x => x !== null).length;
+            const weekHrs = getSelectedWeekDates().reduce((acc, d) => acc + getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(x => x !== null).length, 0);
 
             titleEl.textContent = `${emp.name} (Shift ${emp.shift}) — يوم ${dayObj ? dayObj.ar : ''}`;
             metaEl.textContent = `الرقم الوظيفي: ${emp.empCode || '---'} • المهارة: ${emp.skill || '---'} • رصيد الإجازات (سنوي/مرضي): ${emp.leaveBalance || '14 / 10'}`;
@@ -2680,7 +2685,9 @@
             const days = dayIndex === null ? weekDays.map(d => d.dayIndex) : [dayIndex];
             let earliest = 99;
             days.forEach(day => {
-                const slots = emp.hourly?.[day] || [];
+                const slots = dayIndex === null
+                    ? (emp.hourly?.[day] || [])
+                    : getEmployeeHoursForActiveDay(emp, day);
                 const first = slots.findIndex(value => value !== null && value !== undefined && value !== false && value !== '');
                 if (first >= 0) earliest = Math.min(earliest, first);
             });
@@ -2719,6 +2726,7 @@
             const liveClock = getPalestineClockParts();
             const showLiveHour = Number(activeDayIndex) === liveClock.dayIndex;
             const liveHourIndex = liveClock.hourIndex;
+            const activeDateKey = getActiveScheduleDateKey();
             compactHourSlots.forEach((slot, idx) => {
                 const isCurrentHour = showLiveHour && idx === liveHourIndex;
                 headHTML += `<th title="${escapeHtml(hourSlots[idx])}" class="py-2 border-r border-slate-400/50 font-mono text-[8px] xl:text-[9px] ${isCurrentHour ? 'bg-amber-300 text-slate-950 ring-2 ring-inset ring-amber-500' : ''}">${escapeHtml(slot)}${isCurrentHour ? '<div class="text-[8px] font-black">الآن</div>' : ''}</th>`;
@@ -2758,11 +2766,15 @@
                 if (!isManagementRole(emp) || !supervisorNamesToday.has(normalizeRosterName(emp?.name))) return false;
                 // A manager's scheduled day off must be shown in the Off footer,
                 // even when their name remains in the supervisor coverage row.
+                const dayAdjustment = getEmployeeDayAdjustment(emp, activeDateKey);
+                const effectiveHours = getEmployeeHoursForDate(emp, activeDateKey, activeDayIndex);
                 const scheduledOff = (Array.isArray(daySpec?.off) && daySpec.off.some(name => normalizeRosterName(name) === normalizeRosterName(emp?.name)))
-                    || (Array.isArray(emp?.offDays) && emp.offDays.includes(activeDayIndex));
+                    || (Array.isArray(emp?.offDays) && emp.offDays.includes(activeDayIndex))
+                    || dayAdjustment?.type === 'leave'
+                    || (dayAdjustment?.type === 'departure' && !effectiveHours.some(hour => hour !== null && hour !== undefined));
                 if (scheduledOff) return false;
                 // Preserve actual work assignments (e.g. Amjad) when also listed in Sup / T.L.
-                const assignedHours = (emp?.hourly?.[activeDayIndex] || []).some(hour => hour !== null && hour !== undefined);
+                const assignedHours = effectiveHours.some(hour => hour !== null && hour !== undefined);
                 return !assignedHours;
             };
 
@@ -2775,11 +2787,18 @@
                 const normalizeOffName = name => normalizeRosterName(name);
                 const offNamesSet = new Set((daySpec?.off || []).map(normalizeOffName));
                 employees.forEach(emp => {
-                    const dayHours = emp.hourly?.[activeDayIndex] || [];
+                    const dayHours = getEmployeeHoursForDate(emp, activeDateKey, activeDayIndex);
                     const hasAssignedHours = dayHours.some(value => value !== null && value !== undefined && value !== false && value !== '');
+                    const dayAdjustment = getEmployeeDayAdjustment(emp, activeDateKey);
+                    if (dayAdjustment?.type === 'leave' || (dayAdjustment?.type === 'departure' && !hasAssignedHours)) offNamesSet.add(normalizeOffName(emp.name));
                     if (!hasAssignedHours && Array.isArray(emp.offDays) && emp.offDays.includes(activeDayIndex)) offNamesSet.add(normalizeOffName(emp.name));
                 });
-                const explicitlyOffToday = emp => offNamesSet.has(normalizeOffName(emp?.name));
+                const explicitlyOffToday = emp => {
+                    const adjustment = getEmployeeDayAdjustment(emp, activeDateKey);
+                    const hasHours = getEmployeeHoursForDate(emp, activeDateKey, activeDayIndex).some(value => value !== null && value !== undefined);
+                    return offNamesSet.has(normalizeOffName(emp?.name)) || adjustment?.type === 'leave' ||
+                        (adjustment?.type === 'departure' && !hasHours);
+                };
                 offEmployees = employees
                     .filter(emp => explicitlyOffToday(emp) && !isListedInSupervisorRow(emp))
                     .sort((a, b) => {
@@ -2805,7 +2824,8 @@
             }
 
             workingEmployees.forEach(emp => {
-                const dayHours = emp.hourly[activeDayIndex] || new Array(24).fill(null);
+                const dayHours = getEmployeeHoursForDate(emp, activeDateKey, activeDayIndex);
+                const dayAdjustment = getEmployeeDayAdjustment(emp, activeDateKey);
                 const totalHrs = dayHours.filter(x => x !== null).length;
                 const utilPct = Math.min(100, Math.round((totalHrs / 8) * 100));
                 const isRecalled = Boolean(emp.recalledOff && emp.recalledOff[activeDayIndex]);
@@ -2818,6 +2838,7 @@
                         class="${nameBg} ${canEditEmp ? 'cursor-pointer' : ''} py-1 px-1 border-r border-slate-300 font-extrabold">
                         <div class="flex flex-col items-center gap-0.5">
                             <span>${escapeHtml(emp.name)}</span>
+                            ${dayAdjustment?.type === 'departure' ? `<span title="${escapeHtml(dayAdjustment.note || '')}" class="inline-flex rounded-md bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap">مغادرة ${escapeHtml(hourSlots[Number(dayAdjustment.departureSlot)] || '')}</span>` : ''}
                             <span id="employee-live-status-${emp.id}" class="hidden inline-flex items-center gap-1 rounded-md bg-emerald-100 text-emerald-800 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span> مداوم الآن حسب الجدول</span>
                             ${emp.onBreak ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-100 text-amber-900 px-1.5 py-0.5 text-[9px] font-black whitespace-nowrap"><i data-lucide="coffee" class="w-3 h-3"></i> في استراحة <span id="hourly-break-timer-${emp.id}" data-break-start="${escapeHtml(emp.breakStartedAt || '')}" class="font-mono">${emp.breakStartedAt ? '...' : ''}</span></span>` : ''}
                         </div>
@@ -2825,7 +2846,7 @@
 
                 dayHours.forEach((shiftVal, hIdx) => {
                     const cellClass = shiftVal ? (isRecalled ? 'recalled-off-cell' : getShiftCellBg(emp.shift)) : 'bg-white text-transparent';
-                    const cellClickAttr = canEditEmp ? `onclick="toggleEmployeeHour(${emp.id}, ${hIdx})"` : '';
+                    const cellClickAttr = (canEditEmp && !dayAdjustment) ? `onclick="toggleEmployeeHour(${emp.id}, ${hIdx})"` : '';
                     bodyHTML += `<td ${cellClickAttr} title="${escapeHtml(emp.name)} - ${escapeHtml(hourSlots[hIdx])}"
                         class="hour-cell ${showLiveHour && hIdx === liveHourIndex ? 'ring-2 ring-inset ring-amber-500 ' + (shiftVal ? 'bg-emerald-200 text-emerald-950 font-black' : 'bg-amber-50') : ''} ${canEditEmp ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300 ${cellClass}">${shiftVal ? escapeHtml(emp.name) : ''}</td>`;
                 });
@@ -2896,7 +2917,9 @@
             for (let h = 0; h < 24; h++) {
                 const offEmp = offEmployees[h];
                 const offClickAttr = (canEdit && offEmp) ? `onclick="openEditEmployeeModal(${offEmp.id})"` : '';
-                footHTML += `<td ${offClickAttr} class="py-1.5 border-r border-slate-300 ${(canEdit && offEmp) ? 'cursor-pointer hover:brightness-95' : ''}">${offEmp ? escapeHtml(offEmp.name) : ''}</td>`;
+                const offAdjustment = offEmp ? getEmployeeDayAdjustment(offEmp, activeDateKey) : null;
+                const offLabel = offAdjustment?.type === 'leave' ? 'إجازة إدارية' : (offAdjustment?.type === 'departure' ? 'مغادرة' : 'إجازة');
+                footHTML += `<td ${offClickAttr} title="${escapeHtml(offAdjustment?.note || '')}" class="py-1.5 border-r border-slate-300 ${(canEdit && offEmp) ? 'cursor-pointer hover:brightness-95' : ''}">${offEmp ? escapeHtml(offEmp.name) + (offAdjustment ? ` <span class="text-[9px]">(${offLabel})</span>` : '') : ''}</td>`;
             }
 
             footHTML += `<td class="off-row-style py-1.5 border-l border-slate-300 font-extrabold">${offEmployees.length}</td>
@@ -2910,6 +2933,10 @@
         function toggleEmployeeHour(empId, hourIdx) {
             const emp = employees.find(e => Number(e.id) === Number(empId));
             if (!emp || !canManageEmployee(emp)) { showToast('يمكنك تعديل موظفي شفتك فقط.', 'warning'); return; }
+            if (getEmployeeDayAdjustment(emp, getActiveScheduleDateKey())) {
+                showToast('يوجد إجراء إداري لهذا اليوم. ألغِ الإجراء أو عدّله من نافذة الموظف قبل تعديل الساعات.', 'warning');
+                return;
+            }
             if (!emp.hourly[activeDayIndex]) emp.hourly[activeDayIndex] = new Array(24).fill(null);
             const current = emp.hourly[activeDayIndex][hourIdx];
             emp.hourly[activeDayIndex][hourIdx] = current ? null : emp.shift;
