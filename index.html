@@ -2045,41 +2045,6 @@
                 });
             });
 
-            // Scheduled weekly Off days are not leave requests and must not appear in this report.
-
-            if (leaveReportPeriod === 'DAILY') reportDates.push(String(selectedScheduleDate || refDateStr));
-            else {
-                for (const date = new Date(reportStart); date <= reportEnd; date.setDate(date.getDate() + 1)) {
-                    reportDates.push(date.getFullYear() + '-' + String(date.getMonth()+1).padStart(2,'0') + '-' + String(date.getDate()).padStart(2,'0'));
-                }
-            }
-            reportDates.forEach(dateKey => {
-                const date = new Date(dateKey + 'T12:00:00');
-                const dayIndex = date.getDay();
-                const daySpec = exactWeeklySchedules[dayIndex];
-                const offList = daySpec && Array.isArray(daySpec.off) ? daySpec.off : [];
-                offList.forEach(offName => {
-                    const alreadyHas = rows.some(x => x.employeeName.toLowerCase() === offName.toLowerCase() && x.date === dateKey && x.status === 'APPROVED');
-                    if (alreadyHas) return;
-                    const empObj = employees.find(e => e.name === offName);
-                    rows.push({
-                        id: `OFF-${dateKey}-${offName}`,
-                        employeeId: empObj ? Number(empObj.id) : 0,
-                        employeeName: offName,
-                        shift: empObj ? empObj.shift : 'A',
-                        dayIndex,
-                        dayName: (weekDays.find(day => day.dayIndex === dayIndex) || {}).ar || '---',
-                        date: dateKey,
-                        leaveType: 'إجازة مجدولة (Off)',
-                        requestType: 'leave',
-                        directSupervisor: (dailySupervisors[dayIndex] && dailySupervisors[dayIndex][0]) || '---',
-                        removedHours: 0,
-                        status: 'APPROVED',
-                        reason: 'إجازة يومية في الجدول'
-                    });
-                });
-            });
-
             if (leaveReportPeriod === 'DAILY') {
                 rows = rows.filter(r => r.date === selectedScheduleDate);
             } else if (leaveReportPeriod === 'WEEKLY') {
