@@ -3694,6 +3694,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
 
             const editId = document.getElementById('edit-emp-id').value;
             let emp;
+            let previousDayAdjustment = null;
 
             if (editId) {
                 emp = employees.find(e => e.id === parseInt(editId, 10));
@@ -3738,7 +3739,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 emp.name = name; emp.empCode = empCode; emp.role = role; emp.skill = skill;
                 emp.status = status; emp.leaveBalance = leaveBalance; emp.shift = shift;
                 emp.startSlot = startSlot; emp.duration = duration; emp.offDays = offDays;
-                const previousDayAdjustment = getEmployeeDayAdjustment(emp, adjustmentDate);
+                previousDayAdjustment = getEmployeeDayAdjustment(emp, adjustmentDate);
                 if (!emp.dayAdjustments || typeof emp.dayAdjustments !== 'object') emp.dayAdjustments = {};
                 if (adjustmentType === 'none') {
                     delete emp.dayAdjustments[adjustmentDate];
