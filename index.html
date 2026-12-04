@@ -1332,19 +1332,37 @@
 
         async function handleLoginSubmit(e) {
             e.preventDefault();
-            const email = document.getElementById('login-username-input').value.trim().toLowerCase();
-            const password = document.getElementById('login-password-input').value;
+            const emailInput = document.getElementById('login-username-input');
+            const passwordInput = document.getElementById('login-password-input');
+            const submitButton = document.querySelector('#login-form button[type="submit"]');
+            const submitLabel = submitButton?.querySelector('span');
             const errorBox = document.getElementById('login-error-box');
-            errorBox.classList.add('hidden');
+            const errorLabel = document.getElementById('login-error-text');
+            const email = emailInput.value.trim().toLowerCase();
+            const password = passwordInput.value;
+            errorBox?.classList.add('hidden');
             if (!window.supabaseLogin) {
-                document.getElementById('login-error-text').textContent = 'تعذر الاتصال بخدمة تسجيل الدخول. حدّث الصفحة وحاول مجدداً.';
-                errorBox.classList.remove('hidden');
+                if (errorLabel) errorLabel.textContent = 'خدمة تسجيل الدخول لم تجهز بعد. حدّث الصفحة وحاول مجدداً.';
+                errorBox?.classList.remove('hidden');
                 return;
             }
-            const result = await window.supabaseLogin(email, password);
-            if (!result?.ok) {
-                document.getElementById('login-error-text').textContent = result?.message || 'تعذر تسجيل الدخول. تحقق من البيانات وحاول مجدداً.';
-                errorBox.classList.remove('hidden');
+            if (submitButton) submitButton.disabled = true;
+            if (submitLabel) submitLabel.textContent = 'جارٍ التحقق من بيانات الدخول...';
+            try {
+                const result = await window.supabaseLogin(email, password);
+                if (!result?.ok) {
+                    if (errorLabel) errorLabel.textContent = result?.message || 'تعذر تسجيل الدخول. تحقق من البيانات وحاول مجدداً.';
+                    errorBox?.classList.remove('hidden');
+                }
+            } catch (error) {
+                console.error('[WFM] Login request failed:', error);
+                if (errorLabel) errorLabel.textContent = error?.message
+                    ? 'تعذر إكمال تسجيل الدخول: ' + error.message
+                    : 'تعذر الاتصال بخدمة تسجيل الدخول. تحقق من الإنترنت ثم أعد المحاولة.';
+                errorBox?.classList.remove('hidden');
+            } finally {
+                if (submitButton) submitButton.disabled = false;
+                if (submitLabel) submitLabel.textContent = 'دخول إلى المنصة';
             }
         }
 
