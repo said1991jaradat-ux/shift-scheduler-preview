@@ -1799,6 +1799,10 @@
             const dateKey = String(req.date || '');
             if (!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(dateKey)) { showToast('تاريخ الطلب غير صالح.', 'warning'); return; }
             const dayIndex = new Date(dateKey + 'T12:00:00').getDay();
+            if (decision === 'APPROVED' && getEmployeeDayAdjustment(emp, dateKey)) {
+                showToast('يوجد إجراء إداري معتمد لهذا الموظف في التاريخ نفسه؛ راجع الإجراء قبل اعتماد طلب آخر.', 'warning');
+                return;
+            }
             const next = { ...req, status: decision, decidedBy: currentSession.employeeName, decidedAt: new Date().toISOString() };
             const saved = window.supabaseUpdateLeaveRequest ? await window.supabaseUpdateLeaveRequest(next) : {ok:false};
             if (!saved?.ok) { showToast(saved?.message || 'تعذر تحديث الطلب.', 'warning'); return; }
@@ -1999,7 +2003,7 @@
             const daySpec = exactWeeklySchedules[activeDayIndex];
             const offList = daySpec && Array.isArray(daySpec.off) ? daySpec.off : [];
             offList.forEach(offName => {
-                const alreadyHas = rows.some(x => x.employeeName.toLowerCase() === offName.toLowerCase() && x.dayIndex === activeDayIndex && x.status === 'APPROVED');
+                const alreadyHas = rows.some(x => x.employeeName.toLowerCase() === offName.toLowerCase() && x.date === selectedScheduleDate && x.status === 'APPROVED');
                 if (!alreadyHas) {
                     const empObj = employees.find(e => e.name === offName);
                     rows.push({
