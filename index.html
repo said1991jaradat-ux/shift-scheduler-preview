@@ -1681,7 +1681,7 @@
 
             // All employees can view the complete schedule; only managers can edit it.
             document.getElementById('view-mode-switcher').classList.remove('hidden');
-            document.getElementById('stats-kpi-bar').classList.remove('hidden');
+            document.getElementById('stats-kpi-bar').classList.toggle('hidden', !mgrView);
             document.getElementById('agent-personal-card').classList.toggle('hidden', !agentView);
             document.querySelectorAll('.full-view-only').forEach(el => el.classList.remove('hidden'));
 
