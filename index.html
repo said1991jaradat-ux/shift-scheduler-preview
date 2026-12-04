@@ -2700,7 +2700,7 @@
                 remaining = Math.max(0,Math.min(180,remaining));
                 for (let slot=effective.length-1;slot>=0 && remaining>0;slot--) {
                     const value=effective[slot];
-                    if (value===null || value===undefined || value===false || value==='') continue;
+                    if (!isScheduledHourValue(value)) continue;
                     if (remaining>=60) { effective[slot]=null; remaining-=60; }
                     else if (remaining>=30) { effective[slot]='HALF'; remaining-=30; }
                 }
@@ -2712,7 +2712,7 @@
         function getEmployeeScheduledMinutesForDate(emp,dateKey,dayIndex=null,includeBase=false) {
             const index=dayIndex===null?new Date(String(dateKey)+'T12:00:00').getDay():Number(dayIndex);
             const base=Array.isArray(emp?.hourly?.[index])?emp.hourly[index]:[];
-            if(includeBase) return base.reduce((sum,value)=>sum+(value!==null&&value!==undefined&&value!==false&&value!==''?60:0),0);
+            if(includeBase) return base.reduce((sum,value)=>sum+(isScheduledHourValue(value)?60:0),0);
             return getEmployeeHoursForDate(emp,dateKey,index).reduce((sum,value)=>sum+(value==='HALF'?30:(isScheduledHourValue(value)?60:0)),0);
         }
 
