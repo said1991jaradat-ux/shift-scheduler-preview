@@ -1247,7 +1247,7 @@
             return /(?:دوام|الدوام|استراحة|الاستراحة|بريك|البريك).{0,80}(?:10|١٠|عشر)\s*دق|(?:10|١٠|عشر)\s*دق.{0,80}(?:دوام|الدوام|استراحة|الاستراحة|بريك|البريك)|work.{0,30}shift.{0,60}10\s*min|break.{0,60}10\s*min/i.test(content);
         }
         function isEmployeeScheduledReminderRecipient(n) {
-            const profile = activeProfile;
+            const profile = window.activeProfile;
             return !!profile &&
                 profile.role === "Agent" &&
                 Number(n?.recipientEmployeeId ?? n?.recipient_employee_id) === Number(profile.employee_id);
@@ -4303,6 +4303,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
         function startRealtimeSync(profile) {
             if (!profile) return;
             activeProfile = profile;
+            window.activeProfile = profile;
             if (realtimeRetryTimer) { clearTimeout(realtimeRetryTimer); realtimeRetryTimer = null; }
             if (realtimeChannel) {
                 const oldChannel = realtimeChannel;
@@ -5015,6 +5016,7 @@ function showLoginError(message) {
             await supabase.auth.signOut();
             activeUserId = null;
             activeProfile = null;
+            window.activeProfile = null;
             lastRemoteStateFingerprint = null;
             realtimePollInProgress = false;
             if (notificationPollTimer) { clearInterval(notificationPollTimer); notificationPollTimer = null; }
