@@ -4146,11 +4146,18 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     const recentReminders = payload.notifications.filter(n => {
                         const created = new Date(n.createdAt || n.created_at || 0).getTime();
                         return isScheduledReminderNotification(n) &&
-                            isEmployeeScheduledReminderRecipient(n) &&
                             created >= recentCutoff &&
                             !shownScheduledReminderIds.has(String(n.id));
                     });
-                    if (recentReminders.length) showPersistentReminderPopups(recentReminders);
+                    if (profile.role === "Agent") {
+                        const employeeReminders = recentReminders.filter(isEmployeeScheduledReminderRecipient);
+                        if (employeeReminders.length) showPersistentReminderPopups(employeeReminders);
+                    } else if (isManagerProfile && recentReminders.length) {
+                        recentReminders.forEach(n => shownScheduledReminderIds.add(String(n.id)));
+                        showToast(recentReminders.length === 1
+                            ? recentReminders[0].title + ": " + recentReminders[0].message
+                            : "لديك " + recentReminders.length + " تذكيرات جديدة للموظفين.", "info");
+                    }
                 }
                 if (Array.isArray(payload.scheduleSnapshots)) scheduleSnapshots = payload.scheduleSnapshots;
                 leaveRequests = Array.isArray(payload.leaveRequests) ? payload.leaveRequests : [];
@@ -4589,6 +4596,7 @@ function showLoginError(message) {
         async function loadUserData(profile) {
             // Set the recipient context before the first notification snapshot is applied.
             activeProfile = profile;
+            window.activeProfile = profile;
             const isManagerProfile = profile.role === "Supervisor" || profile.role === "Team Leader";
             const employeeResult = await supabase
                 .from(isManagerProfile ? "employees" : "employee_schedule_public")
