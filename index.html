@@ -2145,7 +2145,7 @@
         function exportLeaveReportCSV() {
             const rows = getFilteredLeaveReportRows();
             let csv = '\uFEFF';
-            csv += ['"#","الموظف","الشفت","اليوم","التاريخ","نوع الإجازة","المشرف المباشر","الساعات المحذوفة","الحالة","السبب"'].join(',') + '\n';
+            csv += ['"#","الموظف","الشفت","اليوم","التاريخ","نوع الإجراء","المشرف المباشر","الساعات المحتسبة","الحالة","السبب"'].join(',') + '\n';
             rows.forEach((r, idx) => {
                 csv += [idx + 1, `"${r.employeeName}"`, `"Shift ${r.shift}"`, `"${r.dayName}"`, `"${r.date}"`, `"${r.leaveType}"`, `"${r.directSupervisor}"`, r.removedHours, `"${r.status}"`, `"${(r.reason || '').replace(/"/g, '""')}"`].join(',') + '\n';
             });
@@ -3105,7 +3105,7 @@
                 const utilPct = Math.min(100, Math.round((dayHrs / 8) * 100));
                 tfoot.innerHTML = `<tr class="bg-slate-100 text-slate-900 font-extrabold border-t-2 border-slate-400">
                     <td class="py-1.5 border-r border-slate-300">ملخص دوام اليوم</td>
-                    <td colspan="24" class="py-1.5 border-r border-slate-300 text-center">${dayHrs > 0 ? `دوام فعلي (${dayHrs} ساعات)` : 'إجازة (Off) في هذا اليوم'}</td>
+                    <td colspan="24" class="py-1.5 border-r border-slate-300 text-center">${dayHrs > 0 ? `الدوام المطلوب بعد التعديل (${dayHrs} ساعة)` : 'لا توجد ساعات دوام مطلوبة لهذا التاريخ'}</td>
                     <td class="py-1.5 border-l border-slate-300 font-black">${dayHrs}</td>
                     <td class="py-1.5 border-l border-slate-300 font-black">${utilPct}%</td></tr>`;
                 return;
