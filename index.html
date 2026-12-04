@@ -2400,6 +2400,33 @@
             return getEmployeeHoursForDate(emp, getDateKeyForDayIndex(dayIndex), dayIndex);
         }
 
+        function getEmployeeDepartureAt(emp, dateKey) {
+            const adjustment = getEmployeeDayAdjustment(emp, dateKey);
+            if (adjustment?.type !== 'departure') return null;
+            const cutoff = Number(adjustment.departureSlot);
+            if (!Number.isInteger(cutoff) || cutoff < 0 || cutoff > 23) return null;
+            const totalMinutes = 8 * 60 + cutoff * 60;
+            const dayOffset = Math.floor(totalMinutes / (24 * 60));
+            const minuteOfDay = totalMinutes % (24 * 60);
+            const date = new Date(String(dateKey) + 'T12:00:00Z');
+            date.setUTCDate(date.getUTCDate() + dayOffset);
+            const departureDate = date.toISOString().slice(0, 10);
+            const departureTime = String(Math.floor(minuteOfDay / 60)).padStart(2, '0') + ':' + String(minuteOfDay % 60).padStart(2, '0');
+            return new Date(palestineDateTimeToIso(departureDate, departureTime)).getTime();
+        }
+
+        function isEmployeeBreakAllowedOnDate(emp, dateKey, plannedStartAt = null) {
+            const adjustment = getEmployeeDayAdjustment(emp, dateKey);
+            if (adjustment?.type === 'leave') return false;
+            if (adjustment?.type === 'departure' && plannedStartAt) {
+                const departureAt = getEmployeeDepartureAt(emp, dateKey);
+                if (departureAt && new Date(plannedStartAt).getTime() >= departureAt) return false;
+            }
+            return true;
+        }
+
+        window.getEmployeeDepartureAt = getEmployeeDepartureAt;
+        window.isEmployeeBreakAllowedOnDate = isEmployeeBreakAllowedOnDate;
         window.getEffectiveEmployeeHoursForDate = getEmployeeHoursForDate;
         window.getScheduleDateKeyForDayIndex = getDateKeyForDayIndex;
 
@@ -2574,6 +2601,10 @@
             if(!id){showToast('اختر الموظف الذي تريد طلب التبديل معه.','warning');return;}
             const target=employees.find(e=>Number(e.id)===Number(id));
             if(target?.onBreak){showToast('هذا الموظف بدأ استراحته بالفعل؛ اختر موظفًا آخر.','warning');await refreshBreakSessionsOnly();return;}
+            if (!isEmployeeBreakAllowedOnDate(target, getPalestineOperationalDateKey(), breakScheduleItems.find(x=>x.schedule_date===getPalestineOperationalDateKey()&&Number(x.employee_id)===Number(id))?.planned_start_at)) {
+                showToast('هذا الموظف لديه إجازة أو مغادرة قبل موعد الاستراحة؛ اختر موظفًا آخر.', 'warning');
+                return;
+            }
             const {data,error}=await window.supabaseClient.rpc('request_employee_break_swap',{p_schedule_date:getPalestineOperationalDateKey(),p_other_employee_id:Number(id)});
             if(error){showToast(error.message||'تعذر إرسال طلب التبديل.','warning');return;}
             await loadBreakScheduleData();showToast('تم إرسال طلب التبديل. لن يتغير الموعد إلا بعد موافقة الموظف الآخر.','success');
@@ -2605,6 +2636,7 @@
             const roster = getBreakScheduleRoster(dateKey, dayIndex).filter(emp => Number(emp.id) !== Number(currentEmployeeId)).map(emp => {
                 const row = breakScheduleItems.find(x => x.schedule_date === dateKey && Number(x.employee_id) === Number(emp.id));
                 const onBreakNow = isToday && !!emp.onBreak;
+                if (!onBreakNow && !isEmployeeBreakAllowedOnDate(emp, dateKey, row?.planned_start_at)) return null;
                 // الاستراحة الجارية لها الأولوية: أبقِ الموظف ظاهرًا حتى لو لم يوجد
                 // سجل موعد أو كان مستثنى من التسلسل، واعرض حالته بدل حذفه.
                 if ((!row || row.is_exempt) && !onBreakNow) return null;
@@ -2635,6 +2667,10 @@
             const active = !!emp.onBreak;
             const opDate=getPalestineOperationalDateKey();
             const planned=breakScheduleItems.find(x=>x.schedule_date===opDate&&Number(x.employee_id)===Number(emp.id));
+            if (!isEmployeeBreakAllowedOnDate(emp, opDate, planned?.planned_start_at) && !active) {
+                panel.classList.add('hidden');
+                return;
+            }
             // Hide the break controls on weekly off days and approved leave days.
             if (!scheduledToday && !active) { panel.classList.add('hidden'); return; }
             panel.classList.remove('hidden');
@@ -2674,7 +2710,13 @@
         }
 
         async function startOwnBreak() {
-            const scheduled=breakScheduleItems.find(x=>x.schedule_date===getPalestineOperationalDateKey()&&Number(x.employee_id)===Number(currentSession.employeeId));
+            const opDate = getPalestineOperationalDateKey();
+            const ownEmployee = employees.find(item => Number(item.id) === Number(currentSession.employeeId));
+            const scheduled=breakScheduleItems.find(x=>x.schedule_date===opDate&&Number(x.employee_id)===Number(currentSession.employeeId));
+            if (!isEmployeeBreakAllowedOnDate(ownEmployee, opDate, scheduled?.planned_start_at)) {
+                showToast('تم تسجيل إجازة أو مغادرة قبل موعد الاستراحة لهذا اليوم. راجع المشرف.', 'warning');
+                return;
+            }
             if(scheduled?.is_exempt){showToast('أنت مستثنى من التسلسل؛ راجع المشرف.','warning');return;}
             if(scheduled?.planned_start_at&&Date.now()<new Date(scheduled.planned_start_at).getTime()){showToast('لم يحِن موعد استراحتك بعد.','warning');return;}
             const result = await window.supabaseStartBreak?.(currentSession.employeeId);
