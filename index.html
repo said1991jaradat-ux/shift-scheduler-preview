@@ -1755,6 +1755,15 @@
                 : null;
             if (byId) return byId;
 
+            // Keep the employee row verified during authentication as a safe fallback.
+            // This prevents a transient global-state refresh from turning the personal
+            // monthly summary into misleading 0 / 0 values.
+            const verifiedRecord = currentSession.employeeRecord;
+            if (verifiedRecord && (
+                !Number.isFinite(sessionId) ||
+                Number(verifiedRecord.id ?? verifiedRecord.employeeId ?? verifiedRecord.employee_id) === sessionId
+            )) return verifiedRecord;
+
             const normalize = value => String(value || '').normalize('NFKC').trim().toLowerCase()
                 .replace(/\([^)]*\)/g, ' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
             const sessionNames = [currentSession.employeeName, currentSession.full_name, currentSession.username]
@@ -5695,6 +5704,7 @@ function showLoginError(message) {
                     role: profile.role,
                     employeeName: profile.full_name || ownEmployee.name || profile.email,
                     employeeId: Number(profile.employee_id),
+                    employeeRecord: ownEmployee,
                     mustChangePassword: !!profile.must_change_password,
                     loggedInAt: new Date().toISOString()
                 });
