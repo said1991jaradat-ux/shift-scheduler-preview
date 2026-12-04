@@ -405,7 +405,7 @@
                 <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <div class="font-extrabold text-white flex items-center gap-2">
                         <i data-lucide="trending-up" class="w-4 h-4 text-sky-400"></i>
-                        <span>منحنى التغطية مقابل الاحتياج على مدار 24 ساعة</span>
+                        <span>منحنى التغطية مقابل الاحتياج (4 ساعات قبل وبعد الآن)</span>
                     </div>
                     <div class="flex items-center gap-3 text-[11px] text-slate-400">
                         <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-400 inline-block"></span> تغطية مكتملة</span>
@@ -2072,16 +2072,36 @@
         function renderCoverageChart(workingEmployees, targets) {
             const container = document.getElementById('hourly-coverage-bars');
             if (!container) return;
-            const maxVal = Math.max(15, ...targets, ...Array.from({ length: 24 }, (_, h) => getHourStaffCount(activeDayIndex, h, workingEmployees)));
-            container.innerHTML = Array.from({ length: 24 }, (_, h) => {
-                const cur = getHourStaffCount(activeDayIndex, h, workingEmployees);
-                const req = targets[h] || 0;
+
+            // Show four hours before and four hours after the current Palestine time.
+            const currentHour = Number(new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Hebron', hour: '2-digit', hourCycle: 'h23'
+            }).format(new Date()));
+            const points = Array.from({ length: 9 }, (_, index) => {
+                const offset = index - 4;
+                const absoluteHour = currentHour + offset;
+                const dayOffset = Math.floor(absoluteHour / 24);
+                const hour = ((absoluteHour % 24) + 24) % 24;
+                const dayIndex = ((activeDayIndex + dayOffset) % 7 + 7) % 7;
+                const staffCount = getHourStaffCount(dayIndex, hour, employees);
+                const dayTargets = hourlyRequiredTargets[dayIndex] || (dayOffset === 0 ? targets : []);
+                const required = Number(dayTargets?.[hour]) || 0;
+                const dayLabel = dayOffset === 0 ? 'اليوم المحدد' : dayOffset < 0 ? 'اليوم السابق' : 'اليوم التالي';
+                return { hour, dayIndex, dayLabel, staffCount, required };
+            });
+
+            const maxVal = Math.max(15, ...points.map(point => point.staffCount), ...points.map(point => point.required));
+            container.style.gridTemplateColumns = 'repeat(9, minmax(0, 1fr))';
+            container.classList.remove('sm:grid-cols-24');
+            container.innerHTML = points.map(point => {
+                const { hour, dayLabel, staffCount: cur, required: req } = point;
                 const isShort = cur < req;
                 const heightPct = Math.max(12, Math.min(100, Math.round((cur / maxVal) * 100)));
-                return `<div class="flex flex-col items-center justify-end h-full group" title="${hourSlots[h]}: متوفر ${cur} / مطلوب ${req}">
+                const timeLabel = String(hour).padStart(2, '0') + ':00';
+                return `<div class="flex flex-col items-center justify-end h-full min-w-0 group" title="${dayLabel} ${timeLabel}: متوفر ${cur} / مطلوب ${req}">
                     <span class="text-[9px] font-mono ${isShort ? 'text-rose-400 font-black' : 'text-slate-400'}">${cur}</span>
                     <div class="w-full rounded-t ${isShort ? 'bg-rose-500/85' : 'bg-emerald-400/80'} transition-all" style="height:${heightPct}%"></div>
-                    <span class="text-[8px] font-mono text-slate-500 mt-0.5">${compactHourSlots[h].slice(0, 2)}</span>
+                    <span class="text-[8px] font-mono text-slate-500 mt-0.5">${timeLabel}</span>
                 </div>`;
             }).join('');
         }
