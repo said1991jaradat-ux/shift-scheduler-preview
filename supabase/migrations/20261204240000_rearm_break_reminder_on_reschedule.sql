@@ -35,8 +35,7 @@ for each row
 execute function public.reset_break_start_reminder_on_reschedule();
 
 -- Reconcile existing current-day dispatches whose stored target no longer
--- matches the currently saved break time. This includes Hamdan's rescheduled
--- break and is safe for other employees whose breaks were also moved.
+-- matches the currently saved break time.
 with operational_day as (
     select (
         (now() at time zone 'Asia/Hebron')::date
@@ -57,3 +56,57 @@ where d.schedule_date = od.schedule_date
       or b.planned_start_at is null
       or d.scheduled_for is distinct from b.planned_start_at
   );
+
+-- Immediate recovery scan: if a break is already within the next 12 minutes
+-- when this migration is run, issue its reminder now instead of waiting for
+-- the next cron tick. The unique dispatch key prevents duplicate reminders.
+do $$
+declare
+    v_now timestamptz := now();
+    v_schedule_date date;
+    v_break record;
+    v_inserted_id bigint;
+begin
+    v_schedule_date := (v_now at time zone 'Asia/Hebron')::date
+        - case
+            when extract(hour from v_now at time zone 'Asia/Hebron') < 8
+            then 1 else 0
+          end;
+
+    for v_break in
+        select b.employee_id,
+               b.planned_start_at,
+               coalesce(e.employee_data ->> 'name', 'الموظف #' || b.employee_id::text) as employee_name
+          from public.break_schedule_items b
+          join public.employees e on e.id = b.employee_id
+         where b.schedule_date = v_schedule_date
+           and b.is_exempt = false
+           and b.planned_start_at > v_now
+           and b.planned_start_at <= v_now + interval '12 minutes'
+           and not exists (
+               select 1
+                 from public.employee_break_sessions s
+                where s.employee_id = b.employee_id
+                  and s.ended_at is null
+           )
+    loop
+        v_inserted_id := null;
+        insert into public.schedule_reminder_dispatches
+            (schedule_date, employee_id, reminder_type, scheduled_for)
+        values
+            (v_schedule_date, v_break.employee_id, 'break_start', v_break.planned_start_at)
+        on conflict (schedule_date, employee_id, reminder_type) do nothing
+        returning id into v_inserted_id;
+
+        if v_inserted_id is not null then
+            perform public.notify_break_employee_and_supervisors(
+                v_break.employee_id,
+                'تذكير: موعد الاستراحة بعد 10 دقائق',
+                format('تنبيه للموظف %s: تبدأ استراحتك بعد 10 دقائق تقريبًا، الساعة %s.',
+                    v_break.employee_name,
+                    to_char(v_break.planned_start_at at time zone 'Asia/Hebron', 'HH24:MI'))
+            );
+        end if;
+    end loop;
+end;
+$$;
