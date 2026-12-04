@@ -915,7 +915,7 @@
                     <div class="grid sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block font-bold text-slate-300 mb-1">تاريخ الإجراء:</label>
-                            <input type="date" id="emp-day-adjustment-date" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
+                            <input type="date" id="emp-day-adjustment-date" onchange="loadEmployeeDayAdjustmentForSelectedDate()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-white">
                         </div>
                         <div>
                             <label class="block font-bold text-slate-300 mb-1">نوع الإجراء:</label>
@@ -2320,6 +2320,28 @@
             if (departureSelect) departureSelect.innerHTML = hourSlots.map((label, idx) => '<option value="' + idx + '">' + label + '</option>').join('');
         }
 
+        function loadEmployeeDayAdjustmentForSelectedDate() {
+            const empId = Number(document.getElementById('edit-emp-id')?.value || 0);
+            const emp = employees.find(item => Number(item.id) === empId);
+            const dateKey = document.getElementById('emp-day-adjustment-date')?.value;
+            if (!emp || !dateKey) return;
+            const adjustment = getEmployeeDayAdjustment(emp, dateKey);
+            const typeSelect = document.getElementById('emp-day-adjustment-type');
+            const noteInput = document.getElementById('emp-day-adjustment-note');
+            const departureSelect = document.getElementById('emp-day-departure-slot');
+            if (typeSelect) typeSelect.value = adjustment?.type || 'none';
+            if (noteInput) noteInput.value = adjustment?.note || '';
+            if (departureSelect) departureSelect.value = String(adjustment?.departureSlot ?? Math.min(23, Number(emp.startSlot || 0) + 4));
+            toggleEmployeeDayAdjustmentFields();
+        }
+
+        function toggleEmployeeDayAdjustmentFields() {
+            const type = document.getElementById('emp-day-adjustment-type')?.value || 'none';
+            document.getElementById('emp-day-departure-wrap')?.classList.toggle('hidden', type !== 'departure');
+            const note = document.getElementById('emp-day-adjustment-note');
+            if (note) note.placeholder = type === 'leave' ? 'اكتب سبب الإجازة الإدارية...' : 'اكتب سبب المغادرة المبكرة...';
+        }
+
         function getSelectedWeekDates() {
             // Display the seven-day sequence from the selected operational date,
             // keeping the underlying Sunday=0 ... Saturday=6 day indexes unchanged.
@@ -3577,6 +3599,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
 
         function openAddEmployeeModal() {
             if (!isManager()) return;
+            populateModalSelects();
             const defaultShift = ['A','B','C'].find(canManageShift);
             if (!defaultShift) return;
             document.getElementById('emp-modal-title').innerHTML = `<i data-lucide="user-plus" class="w-5 h-5 text-sky-400"></i><span>إضافة موظف جديد</span>`;
@@ -3604,6 +3627,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
         }
 
         function openEditEmployeeModal(empId) {
+            populateModalSelects();
             const emp = employees.find(e => Number(e.id) === Number(empId));
             if (!emp || !canManageEmployee(emp)) { showToast('يمكنك تعديل موظفي شفتك فقط.', 'warning'); return; }
 
@@ -3621,13 +3645,9 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             document.getElementById('emp-duration-hours').value = emp.duration;
             document.getElementById('emp-audit-reason-input').value = '';
             const adjustmentDate = getActiveScheduleDateKey();
-            const dayAdjustment = getEmployeeDayAdjustment(emp, adjustmentDate);
             document.getElementById('emp-day-adjustment-section').classList.remove('hidden');
             document.getElementById('emp-day-adjustment-date').value = adjustmentDate;
-            document.getElementById('emp-day-adjustment-type').value = dayAdjustment?.type || 'none';
-            document.getElementById('emp-day-adjustment-note').value = dayAdjustment?.note || '';
-            if (dayAdjustment?.type === 'departure') document.getElementById('emp-day-departure-slot').value = String(dayAdjustment.departureSlot ?? 0);
-            toggleEmployeeDayAdjustmentFields();
+            loadEmployeeDayAdjustmentForSelectedDate();
             document.getElementById('delete-emp-btn').classList.remove('hidden');
 
             document.querySelectorAll('.emp-off-day').forEach(cb => {
@@ -3685,7 +3705,10 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     status !== emp.status ||
                     JSON.stringify(priorOffDays) !== JSON.stringify(nextOffDays);
 
-                if (!adjustmentDate) { showToast('يرجى تحديد تاريخ الإجراء الإداري.', 'warning'); return; }
+                if (!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(String(adjustmentDate || ''))) {
+                    showToast('اختر تاريخًا ضمن جدول ديسمبر 2026.', 'warning');
+                    return;
+                }
                 if (adjustmentType !== 'none' && !adjustmentNote) {
                     showToast('يرجى كتابة الملاحظات أو سبب الإجراء الإداري.', 'warning');
                     return;
@@ -3744,6 +3767,13 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     ? 'تم تسجيل إجازة إدارية لك بتاريخ ' + adjustmentDate + '.'
                     : 'تم تسجيل مغادرة مبكرة لك بتاريخ ' + adjustmentDate + ' عند ' + (hourSlots[departureSlot] || '') + '.';
                 addNotification('إجراء إداري على جدولك', dayLabel + ' الملاحظة: ' + adjustmentNote, 'Agent', emp.id);
+            }
+            if (editId && adjustmentDate) {
+                selectedScheduleDate = adjustmentDate;
+                activeDayIndex = new Date(adjustmentDate + 'T12:00:00').getDay();
+                const schedulePicker = document.getElementById('schedule-date-picker');
+                if (schedulePicker) schedulePicker.value = adjustmentDate;
+                renderDayTabs();
             }
             closeEmployeeModal();
             renderActiveView();
