@@ -3640,8 +3640,24 @@
                     const dow = date.getDay();
                     const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
                     const hrs = getEmployeeScheduledMinutesForDate(emp, dateKey, dow) / 60;
-                    monthHours += hrs;
-                    if (hrs > 0) monthWorkDays++;
+                    const normalizeSupervisorName = value => String(value || '')
+                        .trim().toLowerCase().replace(/\s+/g, ' ')
+                        .replace(/\s*\([^)]*\)\s*/g, '').trim();
+                    const employeeNameKey = normalizeSupervisorName(emp.name);
+                    const supervisorAliases = {
+                        'hindi': ['hindi', 'samah', 'سماح', 'سامح'],
+                        'samah': ['hindi', 'samah', 'سماح', 'سامح']
+                    };
+                    const acceptedSupervisorNames = new Set([
+                        employeeNameKey,
+                        ...(supervisorAliases[employeeNameKey] || [])
+                    ]);
+                    const assignedSupervisor = (dailySupervisors[dow] || []).some(name =>
+                        acceptedSupervisorNames.has(normalizeSupervisorName(name))
+                    );
+                    const dayHours = hrs + (assignedSupervisor ? 8 : 0);
+                    monthHours += dayHours;
+                    if (hrs > 0 || assignedSupervisor) monthWorkDays++;
                 }
                 return `<div class="rounded-2xl bg-slate-950 border border-slate-800 p-3 space-y-1">
                     <div class="flex items-center justify-between">
