@@ -1163,13 +1163,11 @@
         function isAgentOnly() { return currentSession && currentSession.role === 'Agent'; }
         function canSeeFullSchedule() { return !!currentSession; }
 
-        // Global read access; mutations are limited to the manager's assigned shift.
+        // Supervisors can manage break times across all shifts; Team Leaders are limited to their own shift.
         function canManageShift(code) {
             if (!isManager() || !['A','B','C'].includes(String(code))) return false;
+            if (currentSession.role === 'Supervisor') return true;
             const id = Number(currentSession.employeeId);
-            if (currentSession.role === 'Supervisor' && id === 19) return true;
-            if (currentSession.role === 'Supervisor' && id === 3) return code === 'A';
-            if (currentSession.role === 'Supervisor' && id === 34) return code === 'C';
             const own = employees.find(e => Number(e.id) === id);
             return currentSession.role === 'Team Leader' && own?.shift === code;
         }
