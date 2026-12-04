@@ -3507,7 +3507,11 @@
             thead.innerHTML = headHTML;
 
             const tbody = document.getElementById('weekly-tbody');
-            const orderedEmployees = employees.slice().sort((a, b) => compareEmployeesByStartTime(a, b));
+            // بوابة الموظف تعرض صف الموظف المسجل دخوله فقط، بينما تبقى رؤية القائمة كاملة للإدارة.
+            const weeklyVisibleEmployees = isAgentOnly()
+                ? [findCurrentAgentEmployee()].filter(Boolean)
+                : employees.slice();
+            const orderedEmployees = weeklyVisibleEmployees.sort((a, b) => compareEmployeesByStartTime(a, b));
             tbody.innerHTML = orderedEmployees.map(emp => {
                 let workDays = 0;
                 let weekHours = 0;
@@ -3669,7 +3673,11 @@ function renderMonthlyView() {
             const [yr, mo] = (picker.value || '2026-12').split('-').map(Number);
             const daysInMonth = new Date(yr, mo, 0).getDate();
 
-            grid.innerHTML = employees.slice().sort((a, b) => compareEmployeesByStartTime(a, b)).map(emp => {
+            // بوابة الموظف تعرض بطاقته الشهرية فقط؛ الإدارة تحتفظ بعرض جميع الموظفين.
+            const monthlyVisibleEmployees = isAgentOnly()
+                ? [findCurrentAgentEmployee()].filter(Boolean)
+                : employees.slice();
+            grid.innerHTML = monthlyVisibleEmployees.sort((a, b) => compareEmployeesByStartTime(a, b)).map(emp => {
                 let monthHours = 0;
                 let monthWorkDays = 0;
                 for (let day = 1; day <= daysInMonth; day++) {
