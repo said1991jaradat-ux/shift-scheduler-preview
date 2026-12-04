@@ -1799,44 +1799,73 @@
             const dateKey = String(req.date || '');
             if (!/^2026-12-(0[1-9]|[12][0-9]|3[01])$/.test(dateKey)) { showToast('تاريخ الطلب غير صالح.', 'warning'); return; }
             const dayIndex = new Date(dateKey + 'T12:00:00').getDay();
-            if (decision === 'APPROVED' && getEmployeeDayAdjustment(emp, dateKey)) {
+            const previousAdjustment = getEmployeeDayAdjustment(emp, dateKey);
+            if (decision === 'APPROVED' && previousAdjustment) {
                 showToast('يوجد إجراء إداري معتمد لهذا الموظف في التاريخ نفسه؛ راجع الإجراء قبل اعتماد طلب آخر.', 'warning');
                 return;
             }
-            const next = { ...req, status: decision, decidedBy: currentSession.employeeName, decidedAt: new Date().toISOString() };
-            const saved = window.supabaseUpdateLeaveRequest ? await window.supabaseUpdateLeaveRequest(next) : {ok:false};
-            if (!saved?.ok) { showToast(saved?.message || 'تعذر تحديث الطلب.', 'warning'); return; }
+
+            let departurePlan = null;
+            if (decision === 'APPROVED' && req.requestType === 'departure') {
+                const mins = Number(req.durationMinutes || 0);
+                const base = Array.isArray(emp.hourly?.[dayIndex]) ? emp.hourly[dayIndex] : [];
+                const scheduled = base.filter(v => v !== null && v !== undefined && v !== false && v !== '').length * 60;
+                if (!Number.isInteger(mins) || mins < 30 || mins > 180 || mins > scheduled) {
+                    showToast('تغيّر جدول الموظف ولا يمكن اعتماد مدة المغادرة المطلوبة.', 'warning');
+                    return;
+                }
+                let remaining = mins, departureSlot = 23, departureMinute = 0;
+                for (let slot=23; slot>=0 && remaining>0; slot--) {
+                    if (base[slot] === null || base[slot] === undefined || base[slot] === false || base[slot] === '') continue;
+                    departureSlot = slot;
+                    if (remaining >= 60) remaining -= 60;
+                    else { departureMinute = 60 - remaining; remaining = 0; }
+                }
+                departurePlan = { type:'departure', departureSlot, departureMinute, departureMinutes:mins };
+            }
+
             if (decision === 'APPROVED') {
                 if (!emp.dayAdjustments || typeof emp.dayAdjustments !== 'object') emp.dayAdjustments = {};
-                if (next.requestType === 'departure') {
-                    const mins = Number(next.durationMinutes || 0);
-                    const base = Array.isArray(emp.hourly?.[dayIndex]) ? emp.hourly[dayIndex] : [];
-                    const scheduled = base.filter(v => v !== null && v !== undefined && v !== false && v !== '').length * 60;
-                    if (!Number.isInteger(mins) || mins < 30 || mins > 180 || mins > scheduled) {
-                        await window.supabaseUpdateLeaveRequest({ ...next, status:'PENDING', decidedBy:null, decidedAt:null });
-                        showToast('تغيّر جدول الموظف ولا يمكن اعتماد مدة المغادرة المطلوبة.', 'warning'); return;
-                    }
-                    let remaining = mins, departureSlot = 23, departureMinute = 0;
-                    for (let slot=23; slot>=0 && remaining>0; slot--) {
-                        if (base[slot] === null || base[slot] === undefined || base[slot] === false || base[slot] === '') continue;
-                        departureSlot = slot;
-                        if (remaining >= 60) remaining -= 60;
-                        else { departureMinute = 60 - remaining; remaining = 0; }
-                    }
-                    emp.dayAdjustments[dateKey] = { type:'departure', departureSlot, departureMinute, departureMinutes:mins, note:next.reason || 'مغادرة معتمدة', updatedAt:new Date().toISOString(), updatedBy:currentSession.employeeName };
-                } else {
-                    emp.dayAdjustments[dateKey] = { type:'leave', departureSlot:null, departureMinute:0, departureMinutes:0, note:next.reason || next.leaveType || 'إجازة معتمدة', updatedAt:new Date().toISOString(), updatedBy:currentSession.employeeName };
+                emp.dayAdjustments[dateKey] = req.requestType === 'departure'
+                    ? { ...departurePlan, note:req.reason || 'مغادرة معتمدة', updatedAt:new Date().toISOString(), updatedBy:currentSession.employeeName }
+                    : { type:'leave', departureSlot:null, departureMinute:0, departureMinutes:0, note:req.reason || req.leaveType || 'إجازة معتمدة', updatedAt:new Date().toISOString(), updatedBy:currentSession.employeeName };
+
+                const employeeSaved = window.supabaseSaveState ? await window.supabaseSaveState() : {ok:false};
+                if (!employeeSaved?.ok) {
+                    if (previousAdjustment) emp.dayAdjustments[dateKey] = previousAdjustment;
+                    else delete emp.dayAdjustments[dateKey];
+                    showToast(employeeSaved?.message || 'تعذر حفظ تعديل الموظف؛ بقي الطلب قيد الانتظار.', 'warning');
+                    return;
                 }
-                addNotification('اعتماد ' + (next.requestType === 'departure' ? 'مغادرة' : 'إجازة'), `تم اعتماد طلب (${req.employeeName}) بتاريخ ${dateKey}.`, 'Agent', emp.id);
-                addAuditEntry('اعتماد طلب', req.employeeName, `${dateKey} — ${next.requestType === 'departure' ? next.durationMinutes + ' دقيقة' : 'إجازة يوم كامل'}`);
+            }
+
+            const next = { ...req, status: decision, decidedBy: currentSession.employeeName, decidedAt: new Date().toISOString() };
+            const saved = window.supabaseUpdateLeaveRequest ? await window.supabaseUpdateLeaveRequest(next) : {ok:false};
+            if (!saved?.ok) {
+                if (decision === 'APPROVED') {
+                    if (previousAdjustment) emp.dayAdjustments[dateKey] = previousAdjustment;
+                    else delete emp.dayAdjustments[dateKey];
+                    if (window.supabaseSaveState) await window.supabaseSaveState();
+                }
+                showToast(saved?.message || 'تعذر تحديث الطلب.', 'warning');
+                return;
+            }
+
+            if (decision === 'APPROVED') {
+                addNotification('اعتماد ' + (req.requestType === 'departure' ? 'مغادرة' : 'إجازة'),
+                    `تم اعتماد طلب (${req.employeeName}) بتاريخ ${dateKey}.`, 'Agent', emp.id);
+                addAuditEntry('اعتماد طلب', req.employeeName,
+                    `${dateKey} — ${req.requestType === 'departure' ? req.durationMinutes + ' دقيقة' : 'إجازة يوم كامل'}`);
                 showToast('تم اعتماد الطلب وتطبيقه على التاريخ المحدد فقط.', 'success');
             } else {
                 addNotification('رفض الطلب', `تم رفض طلب (${req.employeeName}) بتاريخ ${dateKey}.`, 'Agent', emp.id);
                 addAuditEntry('رفض طلب', req.employeeName, 'رفض الطلب بتاريخ ' + dateKey);
                 showToast('تم رفض الطلب دون تعديل جدول الدوام.', 'info');
             }
-            Object.assign(req,next); saveLeaveRequests(); renderLeavesCenterList(); renderActiveView();
-            if (typeof saveStateToCloud === 'function') saveStateToCloud();
+            Object.assign(req,next);
+            saveLeaveRequests();
+            renderLeavesCenterList();
+            renderActiveView();
         }
 
         function openLeavesCenterModal() {
@@ -5550,10 +5579,12 @@ function showLoginError(message) {
                 }
                 document.getElementById("sync-text").textContent = "محفوظ في Supabase";
                 window.updateSupabaseSyncIndicator("saved");
+                return { ok: true };
             } catch (error) {
                 console.error("Supabase save error:", error);
                 window.updateSupabaseSyncIndicator("offline");
                 if (error.code === "42501") showLoginError("رفضت قاعدة البيانات الحفظ بسبب الصلاحيات (RLS).");
+                return { ok: false, message: error?.message || "تعذر حفظ بيانات الموظف في Supabase." };
             }
         };
 
