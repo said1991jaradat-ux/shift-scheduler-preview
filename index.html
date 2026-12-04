@@ -1521,6 +1521,7 @@
             if (hour < 8) utcDate.setUTCDate(utcDate.getUTCDate() - 1);
             return utcDate.toISOString().slice(0, 10);
         }
+        window.getOperationalDateKey = getPalestineOperationalDateKey;
 
         // Expose this helper explicitly because authentication is completed by a module script.
         window.setScheduleToSystemDate = function () {
@@ -2601,7 +2602,7 @@
             const emp = employees.find(e => Number(e.id) === Number(currentSession.employeeId));
             if (!emp) { panel.classList.add('hidden'); return; }
             const todayIndex = getPalestineClockParts().dayIndex;
-            const todayHours = emp.hourly?.[todayIndex] || [];
+            const todayHours = getEmployeeHoursForDate(emp, getPalestineOperationalDateKey(), todayIndex);
             const scheduledToday = todayHours.some(value => value !== null && value !== undefined && value !== false && value !== '');
             const active = !!emp.onBreak;
             const opDate=getPalestineOperationalDateKey();
@@ -3129,7 +3130,7 @@
                 let workDays = 0;
                 let weekHours = 0;
                 let cells = weekDates.map(d => {
-                    const hrs = (emp.hourly[d.dayIndex] || []).filter(x => x !== null).length;
+                    const hrs = getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(x => x !== null).length;
                     const supervisorHours = (dailySupervisors[d.dayIndex] || []).filter(name => name === emp.name).length;
                     const isSup = supervisorHours > 0;
                     const isWorking = hrs > 0 || isSup;
@@ -3179,8 +3180,10 @@
                 let monthHours = 0;
                 let monthWorkDays = 0;
                 for (let day = 1; day <= daysInMonth; day++) {
-                    const dow = new Date(yr, mo - 1, day).getDay();
-                    const hrs = (emp.hourly[dow] || []).filter(x => x !== null).length;
+                    const date = new Date(yr, mo - 1, day);
+                    const dow = date.getDay();
+                    const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
+                    const hrs = getEmployeeHoursForDate(emp, dateKey, dow).filter(x => x !== null).length;
                     monthHours += hrs;
                     if (hrs > 0) monthWorkDays++;
                 }
@@ -5124,7 +5127,9 @@ function showLoginError(message) {
             if(planned.data?.is_exempt)return {ok:false,message:'أنت مستثنى من التسلسل؛ راجع المشرف.'};
             if(planned.data?.planned_start_at&&Date.now()<new Date(planned.data.planned_start_at).getTime())return {ok:false,message:'لم يحِن موعد استراحتك بعد.'};
             const todayIndex = getPalestineClockParts().dayIndex;
-            const todayHours = emp.hourly?.[todayIndex] || [];
+            const todayHours = window.getEffectiveEmployeeHoursForDate
+                ? window.getEffectiveEmployeeHoursForDate(emp, getPalestineOperationalDateKey(), todayIndex)
+                : (emp.hourly?.[todayIndex] || []);
             if (!todayHours.some(value => value !== null && value !== undefined && value !== false && value !== '')) {
                 return { ok:false, message:"لا يمكنك بدء استراحة في يوم إجازتك أو يوم لا يوجد فيه دوام مجدول." };
             }
