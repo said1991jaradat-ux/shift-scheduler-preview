@@ -3215,7 +3215,7 @@
                     const cellLabel = dayAdjustment?.type === 'leave'
                         ? 'إجازة إدارية'
                         : dayAdjustment?.type === 'departure'
-                            ? (hrs + ' س • مغادرة')
+                            ? (hrs > 0 ? (hrs + ' س • مغادرة') : 'مغادرة')
                             : (isWorking ? (isSup && hrs === 0 ? 'مشرف' : `${hrs || supervisorHours} س`) : 'Off');
                     return `<td class="p-1.5 border-l border-slate-800/50">
                         <button title="${escapeHtml(dayAdjustment?.note || '')}" onclick="selectScheduleDate('${d.dateKey}'); switchViewMode('HOURLY');"
@@ -3814,8 +3814,14 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 });
             }
 
-            const adjustmentLabel = adjustmentType === 'leave' ? 'إجازة إدارية' : (adjustmentType === 'departure' ? 'مغادرة مبكرة عند ' + (hourSlots[departureSlot] || '') : 'إلغاء/عدم وجود إجراء يومي');
-            const adjustmentAudit = editId ? (adjustmentLabel + ' بتاريخ ' + adjustmentDate + (adjustmentNote ? ' — ' + adjustmentNote : '')) : '';
+            const adjustmentLabel = adjustmentType === 'leave'
+                ? 'إجازة إدارية'
+                : (adjustmentType === 'departure'
+                    ? 'مغادرة مبكرة عند ' + (hourSlots[departureSlot] || '')
+                    : (previousDayAdjustment ? 'إلغاء الإجراء الإداري' : ''));
+            const adjustmentAudit = editId && adjustmentLabel
+                ? (adjustmentLabel + ' بتاريخ ' + adjustmentDate + (adjustmentNote ? ' — ' + adjustmentNote : ''))
+                : '';
             addAuditEntry(editId ? 'تعديل موظف' : 'إضافة موظف', name, auditReason + (adjustmentAudit ? ' | ' + adjustmentAudit : ''));
             let employeeNotice = 'تم تحديث بيانات (' + name + ') — ' + auditReason;
             if (editId && adjustmentType === 'leave') {
