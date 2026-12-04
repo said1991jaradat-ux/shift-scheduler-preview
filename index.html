@@ -255,7 +255,7 @@
                         <span>النسخ والجدولة</span>
                     </button>
 
-                    <button id="btn-request-leave" onclick="openLeaveRequestModal()" class=" px-3 py-1.5 rounded-xl bg-gradient-to-l from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-amber-600/20 transition cursor-pointer">
+                    <button id="btn-request-leave" onclick="openLeaveRequestModal()" class="manager-only px-3 py-1.5 rounded-xl bg-gradient-to-l from-amber-600 to-orange-600 hover:from-amber-500 hover:to-orange-500 text-white text-xs font-bold flex items-center gap-1.5 shadow-lg shadow-amber-600/20 transition cursor-pointer">
                         <i data-lucide="calendar-plus" class="w-4 h-4"></i>
                         <span>تقديم طلب إجازة</span>
                     </button>
@@ -414,7 +414,7 @@
                         
                         <div class="bg-slate-950 border border-emerald-500/30 rounded-xl px-3 py-2 min-w-[220px]">
                             <div class="text-emerald-200 font-extrabold mb-2">ملخص دوام الشهر</div>
-                            <div class="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">
+                            <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-3 gap-y-2 text-xs">
                                 <div><span class="text-slate-400 block">أيام العمل الشهرية</span><b id="agent-month-work-days" class="text-white">0 / 0</b></div>
                                 <div><span class="text-slate-400 block">إجمالي الدوام المطلوب</span><b id="agent-month-total-required" class="text-emerald-300">0 س</b></div>
                                 <div><span class="text-slate-400 block">الدوام المحتسب حتى اليوم</span><b id="agent-month-hours" class="text-sky-300">0 س</b></div>
