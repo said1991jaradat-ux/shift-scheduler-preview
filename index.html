@@ -3565,10 +3565,24 @@
 
                     // يُضاف للمشرف رصيد 8 ساعات عن كل يوم يظهر فيه اسمه ضمن تكليفات الإشراف اليومية.
                     // يُحتسب اليوم مرة واحدة فقط مهما تكرر اسمه في ساعات الإشراف.
-                    const employeeNameKey = String(emp.name || '').trim().toLowerCase().replace(/\\s+/g, ' ');
-                    const supervisesThisDay = Array.from({ length: 24 }, (_, hour) =>
-                        getEffectiveSupervisorName(dayIndex, hour, dateKey)
-                    ).some(name => String(name || '').trim().toLowerCase().replace(/\\s+/g, ' ') === employeeNameKey);
+                    const normalizeSupervisorName = value => String(value || '')
+                        .trim().toLowerCase().replace(/\s+/g, ' ')
+                        .replace(/\s*\([^)]*\)\s*/g, '').trim();
+                    const employeeNameKey = normalizeSupervisorName(emp.name);
+                    const supervisorAliases = {
+                        'hindi': ['hindi', 'samah', 'سماح', 'سامح'],
+                        'samah': ['hindi', 'samah', 'سماح', 'سامح']
+                    };
+                    const acceptedSupervisorNames = new Set([
+                        employeeNameKey,
+                        ...(supervisorAliases[employeeNameKey] || [])
+                    ]);
+                    const dailySupervisorSlots = Array.isArray(dailySupervisors?.[dayIndex])
+                        ? dailySupervisors[dayIndex]
+                        : [];
+                    const supervisesThisDay = dailySupervisorSlots.some(name =>
+                        acceptedSupervisorNames.has(normalizeSupervisorName(name))
+                    );
                     if (supervisesThisDay) {
                         baseMinutes += 8 * 60;
                         requiredMinutes += 8 * 60;
