@@ -1754,7 +1754,7 @@
                 : null;
             if (byId) return byId;
 
-            const normalize = value => String(value || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+            const normalize = value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
             const sessionNames = [currentSession.employeeName, currentSession.username]
                 .map(normalize).filter(Boolean);
             const sessionNumbers = [currentSession.employeeNumber, currentSession.empCode, currentSession.username]
@@ -2493,7 +2493,7 @@
             let monthRequiredMinutes = 0, monthWorkDays = 0;
 
             const normalizeSupervisorName = value => String(value || '')
-                .trim().toLowerCase().replace(/\\s+/g, ' ').replace(/\\s*\\([^)]*\\)\\s*/g, '').trim();
+                .trim().toLowerCase().replace(/\s+/g, ' ').replace(/\s*\\([^)]*\\)\s*/g, '').trim();
             const employeeNameKey = normalizeSupervisorName(emp?.name);
             const supervisorAliases = {
                 'hindi': ['hindi', 'samah', 'سماح', 'سامح'],
@@ -3153,7 +3153,7 @@
             // Hide a supervisor/team leader from employee and Off rows only on days
             // when their name is actually present in that day's dedicated Sup / T.L row.
             const isManagementRole = emp => ['supervisor', 'team leader'].includes(String(emp?.role || '').trim().toLowerCase());
-            const normalizeRosterName = name => String(name || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+            const normalizeRosterName = name => String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
             const supervisorNamesToday = new Set((dailySupervisors[activeDayIndex] || []).map(normalizeRosterName));
             const isListedInSupervisorRow = emp => {
                 if (!isManagementRole(emp) || !supervisorNamesToday.has(normalizeRosterName(emp?.name))) return false;
@@ -3201,7 +3201,7 @@
                         return true;
                     })
                     .sort((a, b) => {
-                        const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
+                        const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                         return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
                     });
                 const offEmployeeIds = new Set(offEmployees.map(emp => Number(emp.id)));
@@ -4892,7 +4892,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             const importedEmployees = loadedEmployees.map(emp => {
                 const hourly = buildExactHourlyScheduleForEmployee(emp);
                 const offDays = Object.entries(exactWeeklySchedules)
-                    .filter(([dayKey, spec]) => spec.off.some(name => String(name).replace(/\\s+/g,' ').trim().toLowerCase() === String(emp.name).replace(/\\s+/g,' ').trim().toLowerCase()))
+                    .filter(([dayKey, spec]) => spec.off.some(name => String(name).replace(/\s+/g,' ').trim().toLowerCase() === String(emp.name).replace(/\s+/g,' ').trim().toLowerCase()))
                     .map(([dayKey]) => Number(dayKey));
                 return { ...emp, hourly, offDays };
             });
