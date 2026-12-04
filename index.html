@@ -1143,8 +1143,8 @@
         let activeHubTab = 'directory';
         let leaveReportPeriod = 'DAILY';
         let currentSession = null;
-        let activeDayIndex = 4;
-        let selectedScheduleDate = '2026-12-03';
+        let activeDayIndex = 5;
+        let selectedScheduleDate = '2026-12-04';
         let viewMode = 'HOURLY';
         let dailySupervisors = {};
         let hourlyRequiredTargets = {};
@@ -1379,6 +1379,8 @@
         }
 
         function enterAuthenticatedShell() {
+            // Open every session on the current operational date in Palestine time.
+            setScheduleToSystemDate();
             document.getElementById('login-gate').classList.add('hidden');
             document.getElementById('app-shell').classList.remove('hidden');
 
@@ -3862,6 +3864,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 supabase.removeChannel(oldChannel);
             }
             if (realtimePollTimer) { clearInterval(realtimePollTimer); realtimePollTimer = null; }
+            if (breakRealtimePollTimer) { clearInterval(breakRealtimePollTimer); breakRealtimePollTimer = null; }
             setRealtimeStatus("waiting", "جاري الاتصال بالمزامنة...");
             const channel = supabase.channel("shift-scheduler-live-" + profile.id + "-" + Date.now())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
@@ -3903,6 +3906,14 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     realtimePollInProgress = false;
                 }
             }, 4000);
+
+            // Realtime events are used when available; this fast public-view poll
+            // also updates every employee's break status without a page reload.
+            breakRealtimePollTimer = setInterval(() => {
+                if (document.visibilityState !== "hidden" && activeProfile && activeUserId) {
+                    refreshBreakSessionsOnly().catch(error => console.warn("Fast break sync failed:", error));
+                }
+            }, 1200);
         }
 
         document.addEventListener("visibilitychange", () => {
@@ -3951,8 +3962,12 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
         }
 
         let breakRefreshTimer = null;
+        let breakRealtimePollTimer = null;
+        let breakRefreshInProgress = false;
         async function refreshBreakSessionsOnly() {
-            if (!activeProfile || !activeUserId) return;
+            if (!activeProfile || !activeUserId || breakRefreshInProgress) return;
+            breakRefreshInProgress = true;
+            try {
             const cooldownStart = new Date(Date.now() - 16 * 60 * 60 * 1000).toISOString();
             const isManagerProfile = ["Supervisor", "Team Leader"].includes(activeProfile.role);
             const result = await supabase.from(isManagerProfile ? "employee_break_sessions" : "employee_break_status_public")
@@ -3973,6 +3988,9 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             if (currentSession) renderActiveView();
             const hubModal = document.getElementById("wfm-hub-modal");
             if (hubModal && !hubModal.classList.contains("hidden") && isManager()) renderWfmHubContent();
+            } finally {
+                breakRefreshInProgress = false;
+            }
         }
         function queueBreakRealtimeRefresh() {
             if (breakRefreshTimer) clearTimeout(breakRefreshTimer);
@@ -4401,6 +4419,9 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             emp.breakStartedAt = created?.started_at || startedAt;
             emp.breakSessionId = created?.id || null;
             renderEmployeeBreakPanel();
+            // Refresh local schedule immediately; other users receive the change
+            // through Supabase Realtime or the short-interval public status poll.
+            queueBreakRealtimeRefresh();
             if (typeof window.addAuditEntry === "function") window.addAuditEntry("بدء استراحة", emp.name, "بواسطة الموظف");
             return { ok:true };
         };
@@ -4441,6 +4462,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             lastRemoteStateFingerprint = null;
             realtimePollInProgress = false;
             if (realtimePollTimer) { clearInterval(realtimePollTimer); realtimePollTimer = null; }
+            if (breakRealtimePollTimer) { clearInterval(breakRealtimePollTimer); breakRealtimePollTimer = null; }
             if (realtimeRetryTimer) { clearTimeout(realtimeRetryTimer); realtimeRetryTimer = null; }
             if (realtimeChannel) { await supabase.removeChannel(realtimeChannel); realtimeChannel = null; }
             if (realtimeRefreshTimer) { clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer = null; }
@@ -4531,6 +4553,30 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 if (error.code === "42501") showLoginError("رفضت قاعدة البيانات الحفظ بسبب الصلاحيات (RLS).");
             }
         };
+
+        // Return the current operational date (08:00 to 07:59) in Asia/Hebron.
+        function getPalestineOperationalDateKey() {
+            const now = new Date();
+            const dateParts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Hebron', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).formatToParts(now);
+            const part = key => dateParts.find(item => item.type === key)?.value || '';
+            const hourParts = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Hebron', hour: '2-digit', hourCycle: 'h23'
+            }).formatToParts(now);
+            const hour = Number(hourParts.find(item => item.type === 'hour')?.value || 0);
+            const utcDate = new Date(Date.UTC(Number(part('year')), Number(part('month')) - 1, Number(part('day'))));
+            if (hour < 8) utcDate.setUTCDate(utcDate.getUTCDate() - 1);
+            return utcDate.toISOString().slice(0, 10);
+        }
+
+        function setScheduleToSystemDate() {
+            const dateKey = getPalestineOperationalDateKey();
+            selectedScheduleDate = dateKey;
+            activeDayIndex = new Date(dateKey + 'T12:00:00Z').getUTCDay();
+            const picker = document.getElementById('schedule-date-picker');
+            if (picker) picker.value = dateKey;
+        }
 
         // Clock and scheduled attendance indicator use Palestine local time.
         function getPalestineClockParts() {
