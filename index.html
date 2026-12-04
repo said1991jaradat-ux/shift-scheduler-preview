@@ -785,14 +785,22 @@
                 </div>
             </div>
 
-            <div class="grid grid-cols-3 gap-3 text-xs">
+            <div class="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
                 <div class="rounded-2xl bg-slate-950 border border-slate-800 p-3">
                     <div class="text-slate-400 font-bold">إجمالي السجلات المعروضة</div>
                     <div id="rep-kpi-total" class="text-lg font-black text-sky-400 mt-0.5">0</div>
                 </div>
                 <div class="rounded-2xl bg-slate-950 border border-slate-800 p-3">
-                    <div class="text-slate-400 font-bold">إجازات معتمدة ومخصومة من الدوام</div>
+                    <div class="text-slate-400 font-bold">طلبات معتمدة (إجازات ومغادرات)</div>
                     <div id="rep-kpi-approved" class="text-lg font-black text-emerald-400 mt-0.5">0</div>
+                </div>
+                <div class="rounded-2xl bg-slate-950 border border-slate-800 p-3">
+                    <div class="text-slate-400 font-bold">ساعات المغادرة المعتمدة</div>
+                    <div id="rep-kpi-departure-hours" class="text-lg font-black text-amber-300 mt-0.5">0 س</div>
+                </div>
+                <div class="rounded-2xl bg-slate-950 border border-slate-800 p-3">
+                    <div class="text-slate-400 font-bold">ساعات الإجازات المعتمدة</div>
+                    <div id="rep-kpi-leave-hours" class="text-lg font-black text-rose-300 mt-0.5">0 س</div>
                 </div>
                 <div class="rounded-2xl bg-slate-950 border border-slate-800 p-3">
                     <div class="text-slate-400 font-bold">ساعات الدوام المحذوفة</div>
@@ -2092,10 +2100,14 @@
             const rows = getFilteredLeaveReportRows();
             const approvedRows = rows.filter(r => r.status === 'APPROVED');
             const totalRemovedHrs = approvedRows.reduce((sum, r) => sum + (Number(r.removedHours) || 0), 0);
+            const departureHours = approvedRows.filter(r => r.requestType === 'departure').reduce((sum,r)=>sum+(Number(r.removedHours)||0),0);
+            const leaveHours = approvedRows.filter(r => r.requestType !== 'departure').reduce((sum,r)=>sum+(Number(r.removedHours)||0),0);
 
             document.getElementById('rep-kpi-total').textContent = rows.length;
             document.getElementById('rep-kpi-approved').textContent = approvedRows.length;
             document.getElementById('rep-kpi-removed-hours').textContent = `${totalRemovedHrs} س`;
+            document.getElementById('rep-kpi-departure-hours').textContent = `${departureHours} س`;
+            document.getElementById('rep-kpi-leave-hours').textContent = `${leaveHours} س`;
 
             if (!rows.length) {
                 tbody.innerHTML = `<tr><td colspan="10" class="px-4 py-6 text-center text-slate-400 font-bold">لا توجد سجلات إجازات مطابقة للفترة أو الحالة المحددة.</td></tr>`;
