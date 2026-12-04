@@ -2970,7 +2970,7 @@
             const rows=roster.map((emp,i)=>{const exempt=document.getElementById('break-exempt-'+emp.id)?.checked||false,minutes=h*60+m+i*30,auto=String(Math.floor(minutes/60)%24).padStart(2,'0')+':'+String(minutes%60).padStart(2,'0'),time=document.getElementById('break-time-'+emp.id)?.value||auto;return {schedule_date:dateKey,employee_id:Number(emp.id),planned_start_at:exempt?null:palestineDateTimeToIso(dateKey,time),is_exempt:exempt,exception_note:document.getElementById('break-note-'+emp.id)?.value?.trim()||null,updated_by:currentSession.userId,updated_at:new Date().toISOString()};});
             if(!rows.length){showToast('لا يوجد موظفون ضمن صلاحيتك لهذا اليوم.','warning');return;}
             const {error}=await window.supabaseClient.from('break_schedule_items').upsert(rows,{onConflict:'schedule_date,employee_id'});if(error){showToast('تعذر حفظ المواعيد: '+error.message,'warning');return;}
-            await loadBreakScheduleData(dateKey);addAuditEntry('اعتماد جدول الاستراحات',dateKey,'توزيع حسب ترتيب الدوام مع مراعاة الاستثناءات');renderWfmHubContent();showToast('تم حفظ مواعيد الاستراحات.','success');
+            await loadBreakScheduleData(dateKey);addAuditEntry('اعتماد جدول الاستراحات',dateKey,'توزيع حسب ترتيب الدوام مع مراعاة الاستثناءات');clearWfmDraftGuard();renderWfmHubContent();showToast('تم حفظ مواعيد الاستراحات.','success');
         }
         async function removeEmployeeFromBreak(employeeId, restore=false){
             if(!isManager())return;
@@ -3819,6 +3819,7 @@ function renderMonthlyView() {
         function closeWfmHubModal() { document.getElementById('wfm-hub-modal').classList.add('hidden'); }
 
         function switchWfmHubTab(tab) {
+            clearWfmDraftGuard();
             activeHubTab = tab;
             ['directory', 'wfm', 'breaks', 'analytics', 'snapshots'].forEach(t => {
                 const btn = document.getElementById(`hub-tab-${t}`);
@@ -3832,11 +3833,12 @@ function renderMonthlyView() {
         function renderWfmHubContent() {
             const box = document.getElementById('wfm-hub-content');
             if (!box) return;
-            // الحماية المركزية: عدة مسارات مزامنة تستدعي هذه الدالة كل 1.2-4 ثوانٍ.
-            // لا تستبدل DOM أثناء تحرير أي حقل وقت حتى لا يفقد المستخدم الإدخال.
-            const focusedBreakTime = document.activeElement;
-            if (focusedBreakTime && /^break-time-/.test(focusedBreakTime.id || '') &&
-                box.contains(focusedBreakTime)) return;
+            // لا تستبدل DOM إذا كان لدى المدير مسودات غير محفوظة في أي من حقول WFM.
+            // تبقى المدخلات كما كتبها المستخدم حتى يضغط حفظ أو ينتقل صراحةً إلى تبويب آخر.
+            if (box.dataset.wfmDraftDirty === 'true') return;
+            const focusedWfmInput = document.activeElement;
+            if (focusedWfmInput && box.contains(focusedWfmInput) &&
+                /^(wfm-|emergency-note-inp|break-time-|break-note-|break-exempt-|break-schedule-start)/.test(focusedWfmInput.id || '')) return;
 
             if (activeHubTab === 'directory') {
                 box.innerHTML = `<div class="overflow-x-auto rounded-2xl border border-slate-800">
@@ -4060,7 +4062,17 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     </div>
                 `;
             }
+            // رصد أي تعديل محلي حتى لا تمحوه مزامنة الخلفية قبل الحفظ.
+            box.querySelectorAll('#wfm-calls-inp,#wfm-aht-inp,#wfm-occ-inp,#wfm-shrink-inp,#emergency-note-inp,#break-schedule-start,[id^="break-time-"],[id^="break-note-"],[id^="break-exempt-"]').forEach(el => {
+                el.addEventListener('input', () => { box.dataset.wfmDraftDirty = 'true'; });
+                el.addEventListener('change', () => { box.dataset.wfmDraftDirty = 'true'; });
+            });
             if (window.lucide) lucide.createIcons();
+        }
+
+        function clearWfmDraftGuard() {
+            const box = document.getElementById('wfm-hub-content');
+            if (box) box.dataset.wfmDraftDirty = 'false';
         }
 
         async function toggleEmployeeBreak(empId) {
@@ -4087,7 +4099,13 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 wfmConfig.occupancyPct = parseInt(document.getElementById('wfm-occ-inp').value, 10) || 85;
                 wfmConfig.shrinkagePct = parseInt(document.getElementById('wfm-shrink-inp').value, 10) || 18;
             }
+            const currentCalls = Number(document.getElementById('wfm-calls-inp')?.value) || 420;
+            const currentAht = Number(document.getElementById('wfm-aht-inp')?.value) || 240;
+            const currentOcc = Math.max(50, Math.min(98, Number(document.getElementById('wfm-occ-inp')?.value) || 85)) / 100;
+            const currentShrink = Math.max(0, Math.min(60, Number(document.getElementById('wfm-shrink-inp')?.value) || 18)) / 100;
+            recommended = Math.ceil((currentCalls * currentAht) / (3600 * currentOcc) / (1 - currentShrink));
             const perHour = Math.max(1, Math.min(35, Math.ceil(recommended / 8)));
+            clearWfmDraftGuard();
             if (!hourlyRequiredTargets[activeDayIndex]) hourlyRequiredTargets[activeDayIndex] = new Array(24).fill(0);
             ['A','B','C'].forEach(code => {
                 if (!canManageShift(code)) return;
@@ -4116,6 +4134,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             addNotification('تنبيه طوارئ تشغيلية', note);
             addAuditEntry('تسجيل طارئ تشغيلي', note, 'مركز الطوارئ');
             saveStateToCloud();
+            clearWfmDraftGuard();
             renderWfmHubContent();
             showToast('تم تسجيل الحدث الطارئ وإرسال تنبيه.', 'warning');
         }
