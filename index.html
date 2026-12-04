@@ -2338,7 +2338,15 @@
             await loadBreakScheduleData();
             showToast('تم إلغاء طلب التبديل، ولم تتغير مواعيد الاستراحة.','success');
         }
-        window.applyBreakSchedulingData=(items,events,requests)=>{breakScheduleItems=Array.isArray(items)?items:[];breakScheduleEvents=Array.isArray(events)?events:[];if(Array.isArray(requests))breakSwapRequests=requests;if(currentSession){renderEmployeeBreakPanel();if(isManager()&&!document.getElementById('wfm-hub-modal')?.classList.contains('hidden'))renderWfmHubContent();}};
+        window.applyBreakSchedulingData=(items,events,requests)=>{
+            breakScheduleItems=Array.isArray(items)?items:[];breakScheduleEvents=Array.isArray(events)?events:[];
+            if(Array.isArray(requests))breakSwapRequests=requests;
+            if(currentSession){
+                renderEmployeeBreakPanel();
+                const editingBreakTime=document.activeElement&&/^break-time-/.test(document.activeElement.id||'')&&document.activeElement.closest('#wfm-hub-content');
+                if(isManager()&&!document.getElementById('wfm-hub-modal')?.classList.contains('hidden')&&!editingBreakTime)renderWfmHubContent();
+            }
+        };
         function renderEmployeeBreakPanel() {
             const panel = document.getElementById('employee-break-panel');
             if (!panel || !currentSession) {
@@ -3975,7 +3983,12 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     renderDayTabs();
                     renderActiveView();
                     const hubModal = document.getElementById('wfm-hub-modal');
-                    if (hubModal && !hubModal.classList.contains('hidden') && isManager()) renderWfmHubContent();
+                    // لا تعِد بناء محتوى لوحة WFM أثناء تحرير وقت البريك؛
+                    // إعادة البناء تمسح قيمة الحقل قبل أن يتمكن المدير من حفظها.
+                    const editingBreakTime = document.activeElement &&
+                        /^break-time-/.test(document.activeElement.id || '') &&
+                        document.activeElement.closest('#wfm-hub-content');
+                    if (hubModal && !hubModal.classList.contains('hidden') && isManager() && !editingBreakTime) renderWfmHubContent();
                 }
                 updateSyncIndicator('saved');
             } finally {
