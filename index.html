@@ -2886,7 +2886,13 @@
                         (adjustment?.type === 'departure' && !hasHours);
                 };
                 offEmployees = employees
-                    .filter(emp => explicitlyOffToday(emp) && !isListedInSupervisorRow(emp))
+                    .filter(emp => {
+                        if (!explicitlyOffToday(emp) || isListedInSupervisorRow(emp)) return false;
+                        // Administrative leave is hidden from coworkers' daily roster;
+                        // supervisors retain visibility in order to manage the schedule.
+                        if (!canEdit && getEmployeeDayAdjustment(emp, activeDateKey)?.type === 'leave') return false;
+                        return true;
+                    })
                     .sort((a, b) => {
                         const priority = name => { const normalizedName = String(name || '').trim().toLowerCase().replace(/\\s+/g, ' '); return normalizedName === 'adel' ? 0 : normalizedName === 'amjad' ? 1 : 2; };
                         return priority(a.name) - priority(b.name) || Number(a.id) - Number(b.id);
