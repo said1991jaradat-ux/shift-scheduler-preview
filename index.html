@@ -1394,17 +1394,18 @@
             return utcDate.toISOString().slice(0, 10);
         }
 
-        function setScheduleToSystemDate() {
+        // Expose this helper explicitly because authentication is completed by a module script.
+        window.setScheduleToSystemDate = function () {
             const dateKey = getPalestineOperationalDateKey();
             selectedScheduleDate = dateKey;
             activeDayIndex = new Date(dateKey + 'T12:00:00Z').getUTCDay();
             const picker = document.getElementById('schedule-date-picker');
             if (picker) picker.value = dateKey;
-        }
+        };
 
         function enterAuthenticatedShell() {
             // Open every session on the current operational date in Palestine time.
-            setScheduleToSystemDate();
+            window.setScheduleToSystemDate();
             document.getElementById('login-gate').classList.add('hidden');
             document.getElementById('app-shell').classList.remove('hidden');
 
