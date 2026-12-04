@@ -1973,7 +1973,7 @@
                         shift: empObj ? empObj.shift : 'A',
                         dayIndex: activeDayIndex,
                         dayName: activeDayObj ? activeDayObj.ar : '---',
-                        date: refDateStr,
+                        date: selectedScheduleDate || refDateStr,
                         leaveType: 'إجازة مجدولة (Off)',
                         directSupervisor: (dailySupervisors[activeDayIndex] && dailySupervisors[activeDayIndex][0]) || '---',
                         removedHours: 0,
@@ -1984,7 +1984,7 @@
             });
 
             if (leaveReportPeriod === 'DAILY') {
-                rows = rows.filter(r => r.dayIndex === activeDayIndex);
+                rows = rows.filter(r => r.date === selectedScheduleDate);
             } else if (leaveReportPeriod === 'WEEKLY') {
                 const cutoffWeek = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 7);
                 rows = rows.filter(r => {
@@ -2448,7 +2448,7 @@
                 if (!Number.isInteger(cutoff) || cutoff < 0 || cutoff > 24) return base;
                 const effective = base.slice();
                 let remaining = Number(adjustment.departureMinutes);
-                if (!Number.isFinite(remaining)) remaining = base.reduce((sum,value,slot) => sum + (slot >= cutoff && value !== null && value !== undefined && value !== false && value !== '' ? 60 : 0),0);
+                if (!Number.isFinite(remaining) || remaining <= 0) remaining = base.reduce((sum,value,slot) => sum + (slot >= cutoff && value !== null && value !== undefined && value !== false && value !== '' ? 60 : 0),0);
                 remaining = Math.max(0,Math.min(180,remaining));
                 for (let slot=effective.length-1;slot>=0 && remaining>0;slot--) {
                     const value=effective[slot];
