@@ -1182,11 +1182,44 @@
             { id: 35, empCode: 'EMP-35', name: 'Waseem',   role: 'Agent',       skill: 'Technical Support', shift: 'C', status: 'نشط', leaveBalance: '14 / 10', startSlot: 16, duration: 8, offDays: [6, 0, 5],    highlighted: false, hourly: {}, recalledOff: {}, onBreak: false, lateMins: 0 }
         ];
 
+        // Official employee numbers for the evening-shift team (Shift B).
+        // Stored on employee records only; intentionally not added to report layouts.
+        const EMPLOYEE_NUMBERS_BY_NAME = {
+            'M Ahmed': '1295',
+            'Selkhi': '1308',
+            'Yousef': '1360',
+            'Yazan': '1514',
+            'Atatrah': '1519',
+            'Ayham': '1536',
+            'Sous': '1618',
+            'Sari': '1622',
+            'Ashraf': '1646',
+            'Faqih': '1686',
+            'Jamal': '1687',
+            'Yanal': '1728',
+            'Ahmad': '1729',
+            'Hajjaj': '1730',
+            'Naeem': '1733',
+            'Hamdan': '398',
+            'Thabet': '465',
+            'Islam': '608',
+            'M Yassin': '764',
+            'Midani': '887',
+            'Awwad': '917',
+            'Fadi': '998'
+        };
+        function applyOfficialEmployeeNumbers(list) {
+            return (Array.isArray(list) ? list : []).map(emp => ({
+                ...emp,
+                employeeNumber: EMPLOYEE_NUMBERS_BY_NAME[emp.name] || emp.employeeNumber || ''
+            }));
+        }
+
         // User credentials are managed exclusively by Supabase Auth.
         const DEFAULT_ACCOUNTS = [];
 
         const exactWeeklySchedules = {"0":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi"],"shifts":[["Lara",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["M Yassin",7,8],["Midani",7,8],["Ahmad",8,8],["Fadi",8,8],["Faqih",8,8],["Hamdan",8,8],["Jamal",8,8],["Sari",8,8],["Thabet",8,8],["Yanal",9,8],["Ashraf",9,8],["M Ahmed",9,8],["Yousef",9,8],["Islam",10,6],["Ayham",16,8]],"off":["Awwad","Momen","Atatrah","Sous","Yazan","Selkhi","Waseem","Hajjaj"]},"1":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi"],"shifts":[["Lara",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["Momen",3,4],["M Yassin",6,8],["Midani",7,8],["Atatrah",8,8],["Awwad",8,8],["Fadi",8,8],["Jamal",8,8],["Sari",8,8],["Sous",8,8],["Hajjaj",8,8],["Ahmad",8,8],["Yousef",9,7],["Hamdan",9,8],["Islam",10,6],["M Ahmed",10,7],["Selkhi",10,7],["Waseem",16,8]],"off":["Faqih","Ashraf","Ayham","Yazan","Thabet","Yanal"]},"2":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi"],"shifts":[["Lara",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["Momen",3,4],["Midani",5,8],["M Yassin",7,8],["Ashraf",8,8],["Atatrah",8,8],["Ayham",8,8],["Fadi",8,8],["Faqih",8,8],["Sari",8,8],["Sous",8,8],["Hajjaj",8,8],["Yousef",8,8],["Yanal",9,8],["Hamdan",9,8],["Islam",10,7],["M Ahmed",10,7],["Waseem",16,8]],"off":["Awwad","Jamal","Yazan","Thabet","Selkhi","Ahmad"]},"3":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi"],"shifts":[["Lara",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["Momen",3,4],["M Yassin",6,8],["Hamdan",7,8],["Atatrah",8,8],["Awwad",8,8],["Faqih",8,8],["Hindi",8,8],["Jamal",8,8],["Sous",8,8],["Hajjaj",8,8],["Ahmad",8,8],["Yazan",9,7],["Yanal",9,8],["Ayham",9,8],["Sari",9,8],["Islam",10,7],["M Ahmed",10,7],["Waseem",16,8]],"off":["Midani","Ashraf","Yousef","Thabet","Selkhi"]},"4":{"supervisors":["Adel","Adel","Adel","Adel","Adel","Adel","Adel","Adel","Said","Said","Said","Said","Said","Said","Said","Said","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi"],"shifts":[["Lara",0,7],["Safye",0,7],["Amjad",0,8],["Nashat",0,8],["Noor.H",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Midani",1,8],["Noor.I",1,8],["Renal",1,8],["Momen",3,4],["Faqih",7,8],["M Yassin",7,8],["Atatrah",8,8],["Ayham",8,8],["Jamal",8,8],["Sous",8,8],["Yousef",8,8],["Ahmad",8,8],["Yazan",9,7],["Yanal",9,8],["Hajjaj",9,8],["Sari",9,8],["Selkhi",10,7],["Waseem",16,8]],"off":["Hindi","Awwad","Hamdan","Ashraf","Thabet","M Ahmed","Islam"]},"5":{"supervisors":["Awwad","Awwad","Awwad","Awwad","Awwad","Awwad","Awwad","Awwad","Said","Said","Said","Said","Said","Said","Said","Said","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi"],"shifts":[["M Yassin",0,8],["Midani",0,8],["Yanal",1,8],["Faqih",2,8],["Jamal",2,8],["Momen",2,8],["Hamdan",4,8],["Yazan",5,8],["Yousef",7,8],["Hajjaj",8,8],["Atatrah",8,8],["Sous",8,8],["Ahmad",9,8],["Selkhi",9,8],["Thabet",9,8],["M Ahmed",10,7],["Ayham",16,8]],"off":["Adel","Amjad","Fadi","Safye","Lara","Noor.H","Nashat","Mai","Renal","Maremar","Noor.I","Hadeel","Ahed","Beesan","Sari","Ashraf","Islam","Waseem"]},"6":{"supervisors":["Amjad","Amjad","Amjad","Amjad","Amjad","Amjad","Amjad","Amjad","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Hindi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi","Fadi"],"shifts":[["Lara",0,7],["Midani",0,8],["Nashat",0,8],["Noor.H",0,8],["Safye",0,8],["Ahed",1,8],["Beesan",1,8],["Hadeel",1,8],["Mai",1,8],["Maremar",1,8],["Noor.I",1,8],["Renal",1,8],["Faqih",7,8],["Hajjaj",8,8],["Ahmad",8,8],["Ashraf",8,8],["Atatrah",8,8],["Awwad",8,8],["Jamal",8,8],["Sari",8,8],["Sous",8,8],["Yousef",8,8],["Yazan",9,7],["Yanal",9,8],["Hamdan",9,8],["Thabet",9,8],["M Ahmed",10,7],["Selkhi",10,7],["Ayham",16,8]],"off":["Said","Momen","M Yassin","Islam","Waseem","Adel"]}};
-        let employees = JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES));
+        let employees = applyOfficialEmployeeNumbers(JSON.parse(JSON.stringify(DEFAULT_EMPLOYEES)));
         let accounts = [];
         let leaveRequests = [];
         let auditLogs = [];
@@ -4513,6 +4546,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 }
                 return {
                     ...emp,
+                    employeeNumber: EMPLOYEE_NUMBERS_BY_NAME[emp.name] || emp.employeeNumber || '',
                     offDays: normalizeFirestoreGrid(emp.offDays),
                     hourly: hourlyObj,
                     recalledOff: emp.recalledOff && typeof emp.recalledOff === 'object' ? emp.recalledOff : {}
