@@ -1688,7 +1688,8 @@
             const dayIdx = parseInt(document.getElementById('leave-day-select').value, 10);
             const emp = findCurrentAgentEmployee();
             const empName = emp ? emp.name : (currentSession ? currentSession.employeeName : '');
-            const hrs = emp && emp.hourly[dayIdx] ? emp.hourly[dayIdx].filter(x => x !== null).length : 0;
+            const previewDate = document.getElementById('leave-date-input')?.value || getDateKeyForDayIndex(dayIdx);
+            const hrs = emp ? getEmployeeScheduledMinutesForDate(emp, previewDate, dayIdx, true) / 60 : 0;
             const dayObj = weekDays.find(d => d.dayIndex === dayIdx);
             const targets = hourlyRequiredTargets[dayIdx] || new Array(24).fill(0);
             let tightHours = 0;
@@ -1696,7 +1697,7 @@
                 emp.hourly[dayIdx].forEach((val, h) => {
                     if (val !== null) {
                         const cnt = getHourStaffCount(dayIdx, h);
-                        if (cnt - 1 < (targets[h] || 0)) tightHours++;
+                        if (cnt - (val === 'HALF' ? 0.5 : 1) < (targets[h] || 0)) tightHours++;
                     }
                 });
             }
@@ -1986,14 +1987,16 @@
             let rows = leaveRequests.map(r => ({
                 id: r.id,
                 employeeId: Number(r.employeeId || 0),
+                requestType: r.requestType || 'leave',
+                durationMinutes: Number(r.durationMinutes || 0),
                 employeeName: r.employeeName,
                 shift: r.shift,
                 dayIndex: r.dayIndex,
                 dayName: (weekDays.find(d => d.dayIndex === r.dayIndex) || {}).ar || '---',
                 date: r.date || refDateStr,
-                leaveType: r.leaveType || 'إجازة معتمدة',
+                leaveType: r.requestType === 'departure' ? 'مغادرة مبكرة' : (r.leaveType || 'إجازة معتمدة'),
                 directSupervisor: r.directSupervisor || '---',
-                removedHours: r.removedHours || 0,
+                removedHours: Number(r.removedHours || 0),
                 status: r.status,
                 reason: r.reason || '---'
             }));
@@ -3086,7 +3089,7 @@
             const tfoot = document.getElementById('hourly-tfoot');
             if (agentOnly) {
                 const selfEmp = workingEmployees[0];
-                const dayHrs = selfEmp ? (selfEmp.hourly[activeDayIndex] || []).filter(x => x !== null).length : 0;
+                const dayHrs = selfEmp ? getEmployeeScheduledMinutesForDate(selfEmp, activeDateKey, activeDayIndex) / 60 : 0;
                 const utilPct = Math.min(100, Math.round((dayHrs / 8) * 100));
                 tfoot.innerHTML = `<tr class="bg-slate-100 text-slate-900 font-extrabold border-t-2 border-slate-400">
                     <td class="py-1.5 border-r border-slate-300">ملخص دوام اليوم</td>
@@ -3355,7 +3358,7 @@
                 let workDays = 0;
                 let weekHours = 0;
                 let cells = weekDates.map(d => {
-                    const hrs = getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(x => x !== null).length;
+                    const hrs = getEmployeeScheduledMinutesForDate(emp, d.dateKey, d.dayIndex) / 60;
                     const dayAdjustment = getEmployeeDayAdjustment(emp, d.dateKey);
                     const supervisorHours = (dailySupervisors[d.dayIndex] || []).filter(name => name === emp.name).length;
                     const isSup = supervisorHours > 0;
@@ -3414,7 +3417,7 @@
                     const date = new Date(yr, mo - 1, day);
                     const dow = date.getDay();
                     const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
-                    const hrs = getEmployeeHoursForDate(emp, dateKey, dow).filter(x => x !== null).length;
+                    const hrs = getEmployeeScheduledMinutesForDate(emp, dateKey, dow) / 60;
                     monthHours += hrs;
                     if (hrs > 0) monthWorkDays++;
                 }
@@ -3558,11 +3561,11 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 `;
             } else if (activeHubTab === 'analytics') {
                 const selectedDates = getSelectedWeekDates();
-                const weeklyHours = employees.reduce((sum, emp) => sum + selectedDates.reduce((daySum, d) => daySum + getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(v => v !== null && v !== undefined).length, 0), 0);
+                const weeklyHours = employees.reduce((sum, emp) => sum + selectedDates.reduce((daySum, d) => daySum + getEmployeeScheduledMinutesForDate(emp, d.dateKey, d.dayIndex) / 60, 0), 0);
                 const pendingLeaveCount = leaveRequests.filter(req => ['pending','قيد الانتظار','Pending'].includes(String(req.status || req.state || '').toLowerCase())).length;
                 const shortageHours = weekDays.reduce((sum, d) => sum + Array.from({ length: 24 }, (_, h) => Math.max(0, (Number(hourlyRequiredTargets[d.dayIndex]?.[h]) || 0) - getHourStaffCount(d.dayIndex, h))).filter(n => n > 0).length, 0);
                 const employeePerformanceRows = employees.slice().sort((a,b) => compareEmployeesByStartTime(a,b)).map(emp => {
-                    const hours = selectedDates.reduce((sum,d) => sum + getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(v => v !== null && v !== undefined).length, 0);
+                    const hours = selectedDates.reduce((sum,d) => sum + getEmployeeScheduledMinutesForDate(emp, d.dateKey, d.dayIndex) / 60, 0);
                     const empBreaks = breakHistory.filter(row => Number(row.employeeId) === Number(emp.id));
                     const completed = empBreaks.filter(row => row.endedAt);
                     const avgBreak = completed.length ? Math.round(completed.reduce((sum,row) => sum + (new Date(row.endedAt)-new Date(row.startedAt))/60000, 0) / completed.length) : 0;
@@ -4325,8 +4328,8 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }
 
             listToExport.forEach(emp => {
-                const dayHrs = emp.hourly[activeDayIndex] || new Array(24).fill(null);
-                const total = dayHrs.filter(x => x !== null).length;
+                const dayHrs = getEmployeeHoursForDate(emp, activeDateKey, activeDayIndex);
+                const total = getEmployeeScheduledMinutesForDate(emp, activeDateKey, activeDayIndex) / 60;
                 if (total > 0 || isAgentOnly()) {
                     const pct = `${Math.min(100, Math.round((total / 8) * 100))}%`;
                     csv += [`"${emp.name}"`, ...dayHrs.map(v => v ? `"${emp.name}"` : '""'), total, `"${pct}"`].join(',') + '\n';
