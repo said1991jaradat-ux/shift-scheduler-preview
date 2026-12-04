@@ -6139,8 +6139,20 @@ function showLoginError(message) {
                 const todayHours = window.getEffectiveEmployeeHoursForDate && todayDateKey
                     ? window.getEffectiveEmployeeHoursForDate(emp, todayDateKey, now.dayIndex)
                     : (emp.hourly?.[now.dayIndex] || []);
-                const isScheduled = isTodayView && !isListedOff && emp.dayAdjustments?.[todayDateKey]?.type !== 'leave' && Boolean(todayHours[now.hourIndex]);
-                badge.classList.toggle('hidden', !isScheduled);
+                const isApprovedOffWork = Boolean(emp.recalledOff && emp.recalledOff[now.dayIndex]);
+                const hasScheduledHours = todayHours.some(value =>
+                    value !== null && value !== undefined && value !== false && value !== '' && value !== 0
+                );
+                const hasOperationalSchedule = isTodayView &&
+                    emp.dayAdjustments?.[todayDateKey]?.type !== 'leave' &&
+                    (isApprovedOffWork || (!isListedOff && hasScheduledHours));
+                badge.classList.toggle('hidden', !hasOperationalSchedule);
+                const statusText = badge.lastElementChild;
+                if (statusText) {
+                    statusText.textContent = isApprovedOffWork
+                        ? 'معتمد للعمل في يوم العطلة'
+                        : (Boolean(todayHours[now.hourIndex]) ? 'مداوم الآن حسب الجدول' : 'لديه دوام اليوم حسب الجدول');
+                }
             });
         }
 
