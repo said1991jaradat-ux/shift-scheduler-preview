@@ -3644,7 +3644,7 @@ function renderMonthlyView() {
                     const dow = date.getDay();
                     const dateKey = date.getFullYear() + '-' + String(date.getMonth() + 1).padStart(2, '0') + '-' + String(date.getDate()).padStart(2, '0');
                     const weeklyOffNames = exactWeeklySchedules?.[String(dow)]?.off || [];
-                    const isConfiguredOffDay = Array.isArray(emp.offDays)
+                    const isConfiguredOffDay = Array.isArray(emp.offDays) && emp.offDays.length
                         ? emp.offDays.includes(dow)
                         : weeklyOffNames.some(name => normalizeEmployeeNameForMonthly(name) === normalizeEmployeeNameForMonthly(emp.name));
                     const isRecalledOffDay = !!(emp.recalledOff && (emp.recalledOff[dow] === true || emp.recalledOff[dateKey] === true));
