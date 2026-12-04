@@ -2145,16 +2145,26 @@
             saveStateToCloud();
         }
 
-        function getHourStaffCount(dayIdx, h, empList = employees) {
-            const dateKey = getDateKeyForDayIndex(dayIdx);
+        function getEffectiveSupervisorName(dayIdx, hourIdx, dateKey = getDateKeyForDayIndex(dayIdx)) {
+            const name = dailySupervisors[dayIdx]?.[hourIdx] || '';
+            if (!name) return '';
+            const normalized = String(name).trim().toLowerCase().replace(/\\s+/g, ' ');
+            const supervisor = employees.find(emp =>
+                String(emp.name || '').trim().toLowerCase().replace(/\\s+/g, ' ') === normalized
+            );
+            if (!supervisor) return name;
+            const adjustment = getEmployeeDayAdjustment(supervisor, dateKey);
+            if (adjustment?.type === 'leave') return '';
+            if (adjustment?.type === 'departure' && hourIdx >= Number(adjustment.departureSlot)) return '';
+            return name;
+        }
+
+        function getHourStaffCount(dayIdx, h, empList = employees, dateKey = getDateKeyForDayIndex(dayIdx)) {
             let count = empList.filter(e => {
                 const hours = getEmployeeHoursForDate(e, dateKey, dayIdx);
                 return hours[h] !== null && hours[h] !== undefined;
             }).length;
-            if (h >= 16) {
-                const supName = dailySupervisors[dayIdx] && dailySupervisors[dayIdx][h];
-                if (supName && supName.trim() !== '') count += 1;
-            }
+            if (h >= 16 && getEffectiveSupervisorName(dayIdx, h, dateKey)) count += 1;
             return count;
         }
 
@@ -2812,15 +2822,19 @@
 
             if (!agentOnly) {
                 const sups = dailySupervisors[activeDayIndex] || new Array(24).fill('Amjad');
+                let effectiveSupervisorHours = 0;
                 bodyHTML += `<tr class="sup-row-style font-extrabold border-b border-slate-300">
                     <td class="sup-row-style py-1 border-r border-slate-300 text-center font-bold">المشرفين (Sup / T.L)</td>`;
                 sups.forEach((supName, hIdx) => {
+                    const effectiveName = getEffectiveSupervisorName(activeDayIndex, hIdx, activeDateKey);
+                    if (effectiveName) effectiveSupervisorHours++;
                     const clickAttr = canEdit ? `onclick="cycleSupervisor(${hIdx})"` : '';
-                    bodyHTML += `<td ${clickAttr} title="${canEdit ? 'اضغط لتغيير المشرف في ' + escapeHtml(hourSlots[hIdx]) : escapeHtml(supName)}"
-                        class="hour-cell ${showLiveHour && hIdx === liveHourIndex ? 'bg-amber-200 text-slate-950 ring-2 ring-inset ring-amber-500 font-black' : ''} ${canEdit ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300">${escapeHtml(supName)}</td>`;
+                    bodyHTML += `<td ${clickAttr} title="${canEdit ? 'اضغط لتغيير المشرف في ' + escapeHtml(hourSlots[hIdx]) : escapeHtml(effectiveName || 'لا يوجد مشرف مجدول')}"
+                        class="hour-cell ${showLiveHour && hIdx === liveHourIndex ? 'bg-amber-200 text-slate-950 ring-2 ring-inset ring-amber-500 font-black' : ''} ${canEdit ? 'editable-cell cursor-pointer' : ''} py-1 border-r border-slate-300">${escapeHtml(effectiveName)}</td>`;
                 });
-                bodyHTML += `<td class="sup-row-style py-1 border-l border-slate-300 font-bold">24 س</td>
-                <td class="sup-row-style py-1 border-l border-slate-300 font-bold">100%</td></tr>`;
+                const supervisorCoveragePct = Math.round(effectiveSupervisorHours / 24 * 100);
+                bodyHTML += `<td class="sup-row-style py-1 border-l border-slate-300 font-bold">${effectiveSupervisorHours} س</td>
+                <td class="sup-row-style py-1 border-l border-slate-300 font-bold">${supervisorCoveragePct}%</td></tr>`;
             }
 
             const daySpec = exactWeeklySchedules[activeDayIndex];
