@@ -2529,8 +2529,31 @@
                 const adjustment = getEmployeeDayAdjustment(emp, dateKey);
                 const isPartTimeLeave = emp?.employmentType === 'part-time' && adjustment?.type === 'leave';
 
-                let base = isOffDay ? 0 : getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex, true);
-                let required = isOffDay ? 0 : getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex);
+                // Employee portal records may not include hourly roster slots.
+                // Rebuild that day's schedule from the canonical weekly roster
+                // when the employee row has no scheduled hours for the day.
+                let dayScheduleEmployee = emp;
+                const storedDayHours = emp?.hourly?.[dayIndex];
+                if (!isOffDay && !(Array.isArray(storedDayHours) && storedDayHours.some(isScheduledHourValue))) {
+                    const assignment = exactWeeklySchedules?.[String(dayIndex)]?.shifts?.find(item =>
+                        normalizeEmployeeNameForMonthly(item?.[0]) === normalizeEmployeeNameForMonthly(emp?.name)
+                    );
+                    if (assignment) {
+                        const startSlot = Number(assignment[1]);
+                        const duration = Number(assignment[2]);
+                        if (Number.isInteger(startSlot) && Number.isInteger(duration) && startSlot >= 0 && duration > 0) {
+                            const rosterHours = new Array(24).fill(null);
+                            const shiftCode = startSlot < 8 ? 'A' : (startSlot < 16 ? 'B' : 'C');
+                            for (let hour = startSlot; hour < Math.min(24, startSlot + duration); hour++) rosterHours[hour] = shiftCode;
+                            dayScheduleEmployee = {
+                                ...emp,
+                                hourly: { ...(emp.hourly || {}), [dayIndex]: rosterHours }
+                            };
+                        }
+                    }
+                }
+                let base = isOffDay ? 0 : getEmployeeScheduledMinutesForDate(dayScheduleEmployee, dateKey, dayIndex, true);
+                let required = isOffDay ? 0 : getEmployeeScheduledMinutesForDate(dayScheduleEmployee, dateKey, dayIndex);
 
                 const supervisesThisDay = !isOffDay && (dailySupervisors?.[dayIndex] || []).some(name =>
                     acceptedSupervisorNames.has(normalizeSupervisorName(name))
