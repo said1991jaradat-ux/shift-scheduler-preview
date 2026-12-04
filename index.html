@@ -1258,18 +1258,19 @@
                 read: !!row.read_at,
                 createdAt: row.created_at
             }));
-            const known = new Set(notifications.filter(n => Number.isInteger(Number(n.id))).map(n => String(n.id)));
+            const isLocalNotification = n => String(n.id || "").startsWith("NTF-");
+            const known = new Set(notifications.filter(n => n.id != null && !isLocalNotification(n)).map(n => String(n.id)));
             const fresh = incoming.filter(n => !known.has(String(n.id)));
-            const localOnly = notifications.filter(n => !Number.isInteger(Number(n.id)));
+            const localOnly = notifications.filter(isLocalNotification);
             notifications = [...incoming, ...localOnly].slice(0, 100);
             updateNotifBadge();
             if (fresh.length) {
                 showToast(fresh.length === 1
                     ? fresh[0].title + ": " + fresh[0].message
                     : "لديك " + fresh.length + " إشعارات جديدة في مركز الإشعارات.", "info");
-                if (!document.getElementById("notifications-modal")?.classList.contains("hidden")) {
-                    openNotificationsModal();
-                }
+            }
+            if (!document.getElementById("notifications-modal")?.classList.contains("hidden")) {
+                openNotificationsModal();
             }
         };
 
@@ -1325,7 +1326,7 @@
         }
 
         function markAllNotificationsRead() {
-            const persistentIds = notifications.map(n => n.id).filter(id => Number.isInteger(Number(id)));
+            const persistentIds = notifications.map(n => n.id).filter(id => id != null && !String(id).startsWith("NTF-"));
             if (persistentIds.length && typeof window.markUserNotificationsRead === 'function') {
                 window.markUserNotificationsRead(persistentIds).catch(error => console.warn('Could not sync notification read state:', error));
             }
@@ -4121,6 +4122,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             if (breakSchedulePollTimer) { clearInterval(breakSchedulePollTimer); breakSchedulePollTimer = null; }
             if (notificationPollTimer) { clearInterval(notificationPollTimer); notificationPollTimer = null; }
             setRealtimeStatus("waiting", "جاري الاتصال بالمزامنة...");
+            queueNotificationRealtimeRefresh();
             const channel = supabase.channel("shift-scheduler-live-" + profile.id + "-" + Date.now())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_state" }, () => queueRealtimeRefresh())
@@ -4143,6 +4145,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 if (status === "SUBSCRIBED") {
                     realtimeRetryDelay = 3000;
                     setRealtimeStatus("connected", "المزامنة الفورية مفعّلة");
+                    queueNotificationRealtimeRefresh();
                 } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
                     console.warn("Supabase Realtime status:", status, error || "");
                     setRealtimeStatus("error", "المزامنة غير متصلة؛ جارٍ إعادة المحاولة");
@@ -4187,7 +4190,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 if (document.visibilityState !== "hidden" && activeProfile && activeUserId) {
                     queueNotificationRealtimeRefresh();
                 }
-            }, 3000);
+            }, 2000);
         }
 
         document.addEventListener("visibilitychange", () => {
@@ -4814,6 +4817,9 @@ function showLoginError(message) {
             activeProfile = null;
             lastRemoteStateFingerprint = null;
             realtimePollInProgress = false;
+            if (notificationPollTimer) { clearInterval(notificationPollTimer); notificationPollTimer = null; }
+            if (notificationRefreshTimer) { clearTimeout(notificationRefreshTimer); notificationRefreshTimer = null; }
+            notificationRefreshInProgress = false;
             if (realtimePollTimer) { clearInterval(realtimePollTimer); realtimePollTimer = null; }
             if (breakRealtimePollTimer) { clearInterval(breakRealtimePollTimer); breakRealtimePollTimer = null; }
             if (breakSchedulePollTimer) { clearInterval(breakSchedulePollTimer); breakSchedulePollTimer = null; }
