@@ -1249,6 +1249,30 @@
             updateNotifBadge();
         }
 
+        window.applyRealtimeNotifications = rows => {
+            const incoming = (rows || []).map(row => ({
+                id: row.id,
+                title: row.title,
+                message: row.message,
+                targetRole: "PERSONAL",
+                read: !!row.read_at,
+                createdAt: row.created_at
+            }));
+            const known = new Set(notifications.filter(n => Number.isInteger(Number(n.id))).map(n => String(n.id)));
+            const fresh = incoming.filter(n => !known.has(String(n.id)));
+            const localOnly = notifications.filter(n => !Number.isInteger(Number(n.id)));
+            notifications = [...incoming, ...localOnly].slice(0, 100);
+            updateNotifBadge();
+            if (fresh.length) {
+                showToast(fresh.length === 1
+                    ? fresh[0].title + ": " + fresh[0].message
+                    : "لديك " + fresh.length + " إشعارات جديدة في مركز الإشعارات.", "info");
+                if (!document.getElementById("notifications-modal")?.classList.contains("hidden")) {
+                    openNotificationsModal();
+                }
+            }
+        };
+
         function updateNotifBadge() {
             const badge = document.getElementById('notif-unread-badge');
             if (!badge) return;
@@ -4085,7 +4109,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_state" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "leave_requests" }, () => queueRealtimeRefresh())
-                .on("postgres_changes", { event: "*", schema: "public", table: "user_notifications" }, () => queueRealtimeRefresh())
+                .on("postgres_changes", { event: "*", schema: "public", table: "user_notifications" }, () => queueNotificationRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "schedule_snapshots" }, () => queueRealtimeRefresh())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employee_break_sessions" }, () => {
                     queueBreakRealtimeRefresh();
@@ -4258,7 +4282,24 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }, 350);
         }
 
-        function showLoginError(message) {
+                let notificationRefreshTimer = null;
+        function queueNotificationRealtimeRefresh() {
+            if (notificationRefreshTimer) clearTimeout(notificationRefreshTimer);
+            notificationRefreshTimer = setTimeout(async () => {
+                notificationRefreshTimer = null;
+                if (!activeProfile || !activeUserId) return;
+                const { data, error } = await supabase.from("user_notifications")
+                    .select("id,title,message,created_at,read_at")
+                    .order("created_at", { ascending: false }).limit(100);
+                if (error) {
+                    console.warn("Real-time notification refresh failed:", error);
+                    return;
+                }
+                window.applyRealtimeNotifications?.(data || []);
+            }, 120);
+        }
+
+function showLoginError(message) {
             const box = document.getElementById("login-error-box");
             const label = document.getElementById("login-error-text");
             if (label) label.textContent = message;
