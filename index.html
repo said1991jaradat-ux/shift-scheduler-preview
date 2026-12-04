@@ -3562,6 +3562,18 @@
                     const isPartTime = emp?.employmentType === 'part-time';
                     if (!(isPartTime && adjustment?.type === 'leave')) baseMinutes += base;
                     requiredMinutes += required;
+
+                    // يُضاف للمشرف رصيد 8 ساعات عن كل يوم يظهر فيه اسمه ضمن تكليفات الإشراف اليومية.
+                    // يُحتسب اليوم مرة واحدة فقط مهما تكرر اسمه في ساعات الإشراف.
+                    const employeeNameKey = String(emp.name || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+                    const supervisesThisDay = Array.from({ length: 24 }, (_, hour) =>
+                        getEffectiveSupervisorName(dayIndex, hour, dateKey)
+                    ).some(name => String(name || '').trim().toLowerCase().replace(/\\s+/g, ' ') === employeeNameKey);
+                    if (supervisesThisDay) {
+                        baseMinutes += 8 * 60;
+                        requiredMinutes += 8 * 60;
+                    }
+
                     if (adjustment?.type === 'leave') {
                         if (!isPartTime) leaveMinutes += base;
                     } else if (adjustment?.type === 'departure') {
