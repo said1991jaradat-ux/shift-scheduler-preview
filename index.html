@@ -2428,9 +2428,10 @@
         function isEmployeeBreakAllowedOnDate(emp, dateKey, plannedStartAt = null) {
             const adjustment = getEmployeeDayAdjustment(emp, dateKey);
             if (adjustment?.type === 'leave') return false;
-            if (adjustment?.type === 'departure' && plannedStartAt) {
+            if (adjustment?.type === 'departure') {
                 const departureAt = getEmployeeDepartureAt(emp, dateKey);
-                if (departureAt && new Date(plannedStartAt).getTime() >= departureAt) return false;
+                const breakReferenceAt = plannedStartAt ? new Date(plannedStartAt).getTime() : Date.now();
+                if (departureAt && breakReferenceAt >= departureAt) return false;
             }
             return true;
         }
