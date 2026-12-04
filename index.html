@@ -1748,21 +1748,26 @@
         }
 
         function findCurrentAgentEmployee() {
-            if (!currentSession) return null;
-            const byId = currentSession.employeeId != null
-                ? employees.find(e => Number(e.id) === Number(currentSession.employeeId))
+            if (!currentSession || !Array.isArray(employees)) return null;
+            const sessionId = Number(currentSession.employeeId);
+            const byId = Number.isFinite(sessionId) && sessionId > 0
+                ? employees.find(e => Number(e.id ?? e.employeeId ?? e.employee_id) === sessionId)
                 : null;
             if (byId) return byId;
 
-            const normalize = value => String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
-            const sessionNames = [currentSession.employeeName, currentSession.username]
+            const normalize = value => String(value || '').normalize('NFKC').trim().toLowerCase()
+                .replace(/\([^)]*\)/g, ' ').replace(/[._-]+/g, ' ').replace(/\s+/g, ' ').trim();
+            const sessionNames = [currentSession.employeeName, currentSession.full_name, currentSession.username]
                 .map(normalize).filter(Boolean);
             const sessionNumbers = [currentSession.employeeNumber, currentSession.empCode, currentSession.username]
                 .map(value => String(value || '').trim().toLowerCase()).filter(Boolean);
-            return employees.find(e =>
-                sessionNames.includes(normalize(e.name)) ||
-                sessionNumbers.includes(String(e.employeeNumber || e.empCode || '').trim().toLowerCase())
-            ) || null;
+            return employees.find(e => {
+                const employeeNames = [e.name, e.full_name, e.employeeName].map(normalize).filter(Boolean);
+                const employeeNumbers = [e.employeeNumber, e.employee_number, e.empCode, e.employeeCode]
+                    .map(value => String(value || '').trim().toLowerCase()).filter(Boolean);
+                return sessionNames.some(name => employeeNames.includes(name)) ||
+                    sessionNumbers.some(number => employeeNumbers.includes(number));
+            }) || null;
         }
 
         function getNextDateForDayIndex(dayIdx) {
@@ -2576,8 +2581,15 @@
             };
 
             if (!emp) {
-                titleEl.textContent = currentSession.employeeName + ' — يوم ' + (dayObj ? dayObj.ar : '');
-                metaEl.textContent = '';
+                console.error('Employee monthly summary could not match the signed-in profile to an employee row.', {
+                    employeeId: currentSession.employeeId,
+                    employeeName: currentSession.employeeName,
+                    username: currentSession.username,
+                    employeeRows: employees?.length
+                });
+                titleEl.textContent = (currentSession.employeeName || currentSession.username || 'الموظف') + ' — تعذر ربط سجل الموظف';
+                metaEl.textContent = 'تعذر العثور على بيانات الموظف المرتبطة بالحساب. يرجى مراجعة الإدارة.';
+
                 dayHrsEl.textContent = '0 س';
                 if (baseDayHrsEl) baseDayHrsEl.textContent = '0 س';
                 if (departureHrsEl) departureHrsEl.textContent = '0 س';
