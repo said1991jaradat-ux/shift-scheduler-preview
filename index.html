@@ -1749,8 +1749,20 @@
 
         function findCurrentAgentEmployee() {
             if (!currentSession) return null;
-            if (currentSession.employeeId != null) return employees.find(e => Number(e.id) === Number(currentSession.employeeId)) || null;
-            return employees.find(e => e.name.toLowerCase() === currentSession.employeeName.toLowerCase()) || null;
+            const byId = currentSession.employeeId != null
+                ? employees.find(e => Number(e.id) === Number(currentSession.employeeId))
+                : null;
+            if (byId) return byId;
+
+            const normalize = value => String(value || '').trim().toLowerCase().replace(/\\s+/g, ' ');
+            const sessionNames = [currentSession.employeeName, currentSession.username]
+                .map(normalize).filter(Boolean);
+            const sessionNumbers = [currentSession.employeeNumber, currentSession.empCode, currentSession.username]
+                .map(value => String(value || '').trim().toLowerCase()).filter(Boolean);
+            return employees.find(e =>
+                sessionNames.includes(normalize(e.name)) ||
+                sessionNumbers.includes(String(e.employeeNumber || e.empCode || '').trim().toLowerCase())
+            ) || null;
         }
 
         function getNextDateForDayIndex(dayIdx) {
@@ -2473,39 +2485,66 @@
         }
 
         function getEmployeeMonthToDateTotals(emp) {
-            const parts = new Intl.DateTimeFormat('en-CA', {
-                timeZone: 'Asia/Hebron', year: 'numeric', month: '2-digit', day: '2-digit'
-            }).formatToParts(new Date());
-            const part = type => parts.find(item => item.type === type)?.value || '';
-            const year = Number(part('year'));
-            const month = Number(part('month'));
-            const today = Number(part('day'));
+            // استخدم تاريخ فلسطين التشغيلي لتفادي اختلاف التاريخ بين UTC والمتصفح.
+            const todayKey = getPalestineOperationalDateKey();
+            const [year, month, today] = todayKey.split('-').map(Number);
             const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate();
             let baseMinutes = 0, requiredMinutes = 0, departureMinutes = 0, leaveMinutes = 0;
             let monthRequiredMinutes = 0, monthWorkDays = 0;
+
+            const normalizeSupervisorName = value => String(value || '')
+                .trim().toLowerCase().replace(/\\s+/g, ' ').replace(/\\s*\\([^)]*\\)\\s*/g, '').trim();
+            const employeeNameKey = normalizeSupervisorName(emp?.name);
+            const supervisorAliases = {
+                'hindi': ['hindi', 'samah', 'سماح', 'سامح'],
+                'samah': ['hindi', 'samah', 'سماح', 'سامح']
+            };
+            const acceptedSupervisorNames = new Set([
+                employeeNameKey, ...(supervisorAliases[employeeNameKey] || [])
+            ]);
+
             for (let day = 1; day <= daysInMonth; day++) {
                 const dateKey = year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
                 const dayIndex = new Date(dateKey + 'T12:00:00Z').getUTCDay();
-                const required = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex);
+                const weeklyOffNames = exactWeeklySchedules?.[String(dayIndex)]?.off || [];
+                const isConfiguredOffDay = Array.isArray(emp?.offDays) && emp.offDays.length
+                    ? emp.offDays.includes(dayIndex)
+                    : weeklyOffNames.some(name => normalizeEmployeeNameForMonthly(name) === normalizeEmployeeNameForMonthly(emp?.name));
+                const isRecalledOffDay = !!(emp?.recalledOff && (emp.recalledOff[dayIndex] === true || emp.recalledOff[dateKey] === true));
+                const isOffDay = isConfiguredOffDay && !isRecalledOffDay;
+                const adjustment = getEmployeeDayAdjustment(emp, dateKey);
+                const isPartTimeLeave = emp?.employmentType === 'part-time' && adjustment?.type === 'leave';
+
+                let base = isOffDay ? 0 : getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex, true);
+                let required = isOffDay ? 0 : getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex);
+
+                const supervisesThisDay = !isOffDay && (dailySupervisors?.[dayIndex] || []).some(name =>
+                    acceptedSupervisorNames.has(normalizeSupervisorName(name))
+                );
+                if (supervisesThisDay) {
+                    base += 8 * 60;
+                    required += 8 * 60;
+                }
+
                 if (required > 0) monthWorkDays++;
                 monthRequiredMinutes += required;
                 if (day > today) continue;
 
-                const base = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex, true);
-                const adjustment = getEmployeeDayAdjustment(emp, dateKey);
-                const isPartTime = emp?.employmentType === 'part-time';
-                // Part-Time leave remains recorded, but its scheduled hours are not credited in monthly totals.
-                if (!(isPartTime && adjustment?.type === 'leave')) baseMinutes += base;
+                if (!isPartTimeLeave) baseMinutes += base;
                 requiredMinutes += required;
                 if (adjustment?.type === 'leave') {
-                    if (!isPartTime) leaveMinutes += base;
-                } else if (adjustment?.type === 'departure') departureMinutes += Math.max(0, base - required);
+                    if (emp?.employmentType !== 'part-time') leaveMinutes += base;
+                } else if (adjustment?.type === 'departure') {
+                    departureMinutes += Math.max(0, base - required);
+                }
             }
+
             return {
                 baseMinutes, requiredMinutes, departureMinutes, leaveMinutes,
                 monthRequiredMinutes, remainingMinutes: Math.max(0, monthRequiredMinutes - requiredMinutes),
                 monthWorkDays, daysInMonth,
-                progressPercent: monthRequiredMinutes > 0 ? Math.min(100, Math.round(requiredMinutes / monthRequiredMinutes * 100)) : 0
+                progressPercent: monthRequiredMinutes > 0
+                    ? Math.min(100, Math.round(requiredMinutes / monthRequiredMinutes * 100)) : 0
             };
         }
 
