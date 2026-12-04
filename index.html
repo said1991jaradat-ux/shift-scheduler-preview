@@ -4978,6 +4978,10 @@ function showLoginError(message) {
             });
         }
 
+        // This code runs in a module script, while renderActiveView runs in the
+        // classic script above. Expose the helper so the authenticated view can call it.
+        window.updateLiveClockAndAttendance = updateLiveClockAndAttendance;
+
         function updateEmployeeBreakCountdown() {
             const scheduleNode=document.getElementById("employee-break-schedule-countdown");
             if(scheduleNode){const left=Math.max(0,Math.ceil((Number(scheduleNode.dataset.plannedAt)-Date.now())/1000));const fmt=n=>String(n).padStart(2,"0");scheduleNode.textContent="موعدك "+new Date(Number(scheduleNode.dataset.plannedAt)).toLocaleTimeString("en-GB",{timeZone:"Asia/Hebron",hour:"2-digit",minute:"2-digit",hourCycle:"h23"})+" — متبقٍ "+fmt(Math.floor(left/3600))+":"+fmt(Math.floor(left%3600/60))+":"+fmt(left%60);}
