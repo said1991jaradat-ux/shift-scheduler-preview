@@ -1760,9 +1760,12 @@
             if (!isAgentOnly() || !currentSession) return;
             const listEl = document.getElementById('agent-my-leaves-list');
             if (!listEl) return;
+            // بوابة الموظف تعرض الطلبات التي ما زالت قيد الانتظار فقط؛
+            // بعد الموافقة أو الرفض يختفي الطلب من الصفحة الرئيسية ويكتفي الموظف بالإشعار.
             const mine = leaveRequests.filter(r =>
-                r.employeeName.toLowerCase() === currentSession.employeeName.toLowerCase() ||
-                r.employeeName.toLowerCase() === currentSession.username.toLowerCase()
+                (r.employeeName.toLowerCase() === currentSession.employeeName.toLowerCase() ||
+                r.employeeName.toLowerCase() === currentSession.username.toLowerCase()) &&
+                r.status !== 'APPROVED' && r.status !== 'REJECTED'
             );
             if (!mine.length) {
                 listEl.innerHTML = `<div class="text-slate-400">لم تقم بتقديم أي طلب إجازة بعد.</div>`;
