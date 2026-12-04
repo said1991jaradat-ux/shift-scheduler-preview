@@ -860,6 +860,17 @@
             </div>
 
             <input type="hidden" id="edit-emp-id" value="">
+            <div id="emp-navigation-tools" class="hidden rounded-xl border border-slate-700 bg-slate-950/70 p-3 space-y-2">
+                <div class="flex gap-2">
+                    <input id="emp-modal-search" type="search" placeholder="ابحث عن اسم الموظف..." class="min-w-0 flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500" onkeydown="if(event.key==='Enter'){event.preventDefault();searchEmployeeInModal();}">
+                    <button type="button" onclick="searchEmployeeInModal()" class="shrink-0 rounded-lg bg-sky-600 hover:bg-sky-500 px-3 py-2 text-sm font-bold text-white"><i data-lucide="search" class="inline w-4 h-4 ml-1"></i>بحث</button>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                    <button type="button" onclick="navigateEmployeeModal(-1)" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm font-bold text-white"><i data-lucide="chevron-right" class="inline w-4 h-4 ml-1"></i>السابق</button>
+                    <span id="emp-modal-position" class="text-xs text-slate-400 text-center"></span>
+                    <button type="button" onclick="navigateEmployeeModal(1)" class="rounded-lg bg-slate-800 hover:bg-slate-700 px-4 py-2 text-sm font-bold text-white">التالي<i data-lucide="chevron-left" class="inline w-4 h-4 mr-1"></i></button>
+                </div>
+            </div>
 
             <div class="space-y-3 text-xs">
                 <div class="grid sm:grid-cols-3 gap-3">
@@ -3889,6 +3900,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             const defaultShift = ['A','B','C'].find(canManageShift);
             if (!defaultShift) return;
             document.getElementById('emp-modal-title').innerHTML = `<i data-lucide="user-plus" class="w-5 h-5 text-sky-400"></i><span>إضافة موظف جديد</span>`;
+            document.getElementById('emp-navigation-tools').classList.add('hidden');
             document.getElementById('edit-emp-id').value = '';
             document.getElementById('emp-name-input').value = '';
             document.getElementById('emp-code-input').value = `EMP-${employees.length + 1}`;
@@ -3919,6 +3931,9 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             if (!emp || !canManageEmployee(emp)) { showToast('يمكنك تعديل موظفي شفتك فقط.', 'warning'); return; }
 
             document.getElementById('emp-modal-title').innerHTML = `<i data-lucide="user-cog" class="w-5 h-5 text-amber-400"></i><span>تعديل مناوبات وساعات: ${escapeHtml(emp.name)}</span>`;
+            document.getElementById('emp-navigation-tools').classList.remove('hidden');
+            document.getElementById('emp-modal-search').value = '';
+            updateEmployeeModalPosition();
             document.getElementById('edit-emp-id').value = emp.id;
             document.getElementById('emp-name-input').value = emp.name;
             document.getElementById('emp-code-input').value = emp.empCode || '';
@@ -3944,6 +3959,44 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
 
             document.getElementById('emp-modal').classList.remove('hidden');
             if (window.lucide) lucide.createIcons();
+        }
+
+
+        function getEmployeeModalNavigationList() {
+            return employees.filter(emp => canManageEmployee(emp));
+        }
+
+        function updateEmployeeModalPosition() {
+            const list = getEmployeeModalNavigationList();
+            const currentId = Number(document.getElementById('edit-emp-id').value);
+            const index = list.findIndex(emp => Number(emp.id) === currentId);
+            const label = document.getElementById('emp-modal-position');
+            if (label) label.textContent = index >= 0 ? `الموظف ${index + 1} من ${list.length}` : `إجمالي الموظفين: ${list.length}`;
+        }
+
+        function navigateEmployeeModal(direction) {
+            const list = getEmployeeModalNavigationList();
+            const currentId = Number(document.getElementById('edit-emp-id').value);
+            const index = list.findIndex(emp => Number(emp.id) === currentId);
+            const nextIndex = index + direction;
+            if (nextIndex < 0 || nextIndex >= list.length) {
+                showToast(direction > 0 ? 'وصلت إلى آخر موظف.' : 'أنت عند أول موظف.', 'info');
+                return;
+            }
+            openEditEmployeeModal(list[nextIndex].id);
+        }
+
+        function searchEmployeeInModal() {
+            const query = document.getElementById('emp-modal-search').value.trim().toLocaleLowerCase();
+            if (!query) { showToast('اكتب اسم الموظف للبحث.', 'warning'); return; }
+            const matches = getEmployeeModalNavigationList().filter(emp =>
+                String(emp.name || '').toLocaleLowerCase().includes(query) ||
+                String(emp.employeeNumber || emp.empCode || '').toLocaleLowerCase().includes(query)
+            );
+            if (!matches.length) { showToast('لم يتم العثور على موظف بهذا الاسم أو الرقم.', 'warning'); return; }
+            openEditEmployeeModal(matches[0].id);
+            document.getElementById('emp-modal-search').value = query;
+            if (matches.length > 1) showToast(`تم العثور على ${matches.length} موظفين؛ استخدم التالي للتنقل بينهم.`, 'info');
         }
 
         function closeEmployeeModal() { document.getElementById('emp-modal').classList.add('hidden'); }
