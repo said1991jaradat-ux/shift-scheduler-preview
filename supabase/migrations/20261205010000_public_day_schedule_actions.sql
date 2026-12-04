@@ -61,7 +61,7 @@ $$;
 
 drop trigger if exists employees_sync_day_schedule_actions on public.employees;
 create trigger employees_sync_day_schedule_actions
-after insert or update of employee_data on public.employees
+after insert or update on public.employees
 for each row execute function public.sync_employee_day_schedule_actions();
 
 -- Backfill actions already stored by managers before this migration.
