@@ -2403,11 +2403,14 @@
                     String(operationalDate.getUTCMonth() + 1).padStart(2, '0') + '-' +
                     String(operationalDate.getUTCDate()).padStart(2, '0');
                 const dayIndex = operationalDate.getUTCDay();
-                const staffCount = getHourStaffCount(dayIndex, hour, employees, dateKey);
+                // Schedule arrays are indexed from the operational-day start (08:00), not midnight.
+                // 08:00 maps to slot 0 ... 23:00 to slot 15, then 00:00 ... 07:00 to slots 16 ... 23.
+                const scheduleSlot = hour >= 8 ? hour - 8 : hour + 16;
+                const staffCount = getHourStaffCount(dayIndex, scheduleSlot, employees, dateKey);
                 const dayTargets = hourlyRequiredTargets[dayIndex] || [];
-                const required = Number(dayTargets?.[hour]) || 0;
+                const required = Number(dayTargets?.[scheduleSlot]) || 0;
                 const dayLabel = dateKey;
-                return { hour, dayIndex, dateKey, dayLabel, staffCount, required };
+                return { hour, scheduleSlot, dayIndex, dateKey, dayLabel, staffCount, required };
             });
 
             const maxVal = Math.max(15, ...points.map(point => point.staffCount), ...points.map(point => point.required));
