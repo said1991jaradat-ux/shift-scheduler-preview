@@ -2305,11 +2305,17 @@
             const dayHrs = getEmployeeHoursForDate(emp, activeDateKey, activeDayIndex).filter(x => x !== null).length;
             const weekHrs = getSelectedWeekDates().reduce((acc, d) => acc + getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(x => x !== null).length, 0);
 
+            const dayAdjustment = getEmployeeDayAdjustment(emp, activeDateKey);
             titleEl.textContent = `${emp.name} (Shift ${emp.shift}) — يوم ${dayObj ? dayObj.ar : ''}`;
-            metaEl.textContent = `الرقم الوظيفي: ${emp.empCode || '---'} • المهارة: ${emp.skill || '---'} • رصيد الإجازات (سنوي/مرضي): ${emp.leaveBalance || '14 / 10'}`;
+            metaEl.textContent = `الرقم الوظيفي: ${emp.empCode || '---'} • المهارة: ${emp.skill || '---'} • رصيد الإجازات (سنوي/مرضي): ${emp.leaveBalance || '14 / 10'}` +
+                (dayAdjustment?.note ? ' • ملاحظة إدارية: ' + dayAdjustment.note : '');
             dayHrsEl.textContent = `${dayHrs} س`;
             weekHrsEl.textContent = `${weekHrs} س`;
-            statusEl.textContent = dayHrs > 0 ? `مداوم (${dayHrs} ساعات)` : 'إجازة (Off)';
+            statusEl.textContent = dayAdjustment?.type === 'leave'
+                ? 'إجازة إدارية لهذا اليوم'
+                : dayAdjustment?.type === 'departure'
+                    ? 'مغادرة مبكرة ' + (hourSlots[Number(dayAdjustment.departureSlot)] || '')
+                    : (dayHrs > 0 ? `مداوم (${dayHrs} ساعات)` : 'إجازة (Off)');
             renderAgentMyLeaves();
         }
 
@@ -3153,6 +3159,7 @@
                 let weekHours = 0;
                 let cells = weekDates.map(d => {
                     const hrs = getEmployeeHoursForDate(emp, d.dateKey, d.dayIndex).filter(x => x !== null).length;
+                    const dayAdjustment = getEmployeeDayAdjustment(emp, d.dateKey);
                     const supervisorHours = (dailySupervisors[d.dayIndex] || []).filter(name => name === emp.name).length;
                     const isSup = supervisorHours > 0;
                     const isWorking = hrs > 0 || isSup;
@@ -3163,10 +3170,15 @@
                         : emp.shift === 'B' ? 'bg-sky-500/20 text-sky-300 border-sky-500/40'
                         : 'bg-purple-500/20 text-purple-300 border-purple-500/40';
 
+                    const cellLabel = dayAdjustment?.type === 'leave'
+                        ? 'إجازة إدارية'
+                        : dayAdjustment?.type === 'departure'
+                            ? (hrs + ' س • مغادرة')
+                            : (isWorking ? (isSup && hrs === 0 ? 'مشرف' : `${hrs || supervisorHours} س`) : 'Off');
                     return `<td class="p-1.5 border-l border-slate-800/50">
-                        <button onclick="selectScheduleDate('${d.dateKey}'); switchViewMode('HOURLY');"
+                        <button title="${escapeHtml(dayAdjustment?.note || '')}" onclick="selectScheduleDate('${d.dateKey}'); switchViewMode('HOURLY');"
                             class="px-2.5 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer ${isWorking ? badgeColor : 'bg-rose-950/40 text-rose-300 border-rose-500/30'}">
-                            ${isWorking ? (isSup && hrs === 0 ? 'مشرف' : `${hrs || supervisorHours} س`) : 'Off'}
+                            ${cellLabel}
                         </button>
                     </td>`;
                 }).join('');
@@ -3700,8 +3712,8 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 const nextOffDays = offDays.map(Number).sort((a,b)=>a-b);
                 scheduleDefinitionChanged =
                     shift !== emp.shift ||
-                    startSlot !== Number(emp.startSlot) ||
-                    duration !== Number(emp.duration) ||
+                    startSlot !== Number(emp.startSlot ?? startSlot) ||
+                    duration !== Number(emp.duration ?? duration) ||
                     status !== emp.status ||
                     JSON.stringify(priorOffDays) !== JSON.stringify(nextOffDays);
 
