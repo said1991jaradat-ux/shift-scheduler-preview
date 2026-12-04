@@ -4895,6 +4895,25 @@ function showLoginError(message) {
                 skill: "Technical Support"
             }));
 
+            // Date-specific manager actions are exposed through a narrow public
+            // schedule table, not through the private employee_data JSON payload.
+            const dayActionsResult = await supabase
+                .from("employee_day_schedule_actions")
+                .select("employee_id,schedule_date,action_type,departure_slot");
+            if (dayActionsResult.error) throw dayActionsResult.error;
+            employees.forEach(emp => {
+                const actions = (dayActionsResult.data || []).filter(row => Number(row.employee_id) === Number(emp.id));
+                const merged = { ...(emp.dayAdjustments || {}) };
+                actions.forEach(row => {
+                    merged[String(row.schedule_date)] = {
+                        ...(merged[String(row.schedule_date)] || {}),
+                        type: row.action_type,
+                        departureSlot: row.departure_slot === null ? null : Number(row.departure_slot)
+                    };
+                });
+                emp.dayAdjustments = merged;
+            });
+
             const operationalDate=getPalestineOperationalDateKey();
             const plannedResult=await supabase.from('break_schedule_items').select('schedule_date,employee_id,planned_start_at,is_exempt,exception_note,updated_at').eq('schedule_date',operationalDate);
             const plannedRows=plannedResult.error?[]:(plannedResult.data||[]);
