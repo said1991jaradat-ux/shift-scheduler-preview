@@ -2148,9 +2148,9 @@
         function getEffectiveSupervisorName(dayIdx, hourIdx, dateKey = getDateKeyForDayIndex(dayIdx)) {
             const name = dailySupervisors[dayIdx]?.[hourIdx] || '';
             if (!name) return '';
-            const normalized = String(name).trim().toLowerCase().replace(/\\s+/g, ' ');
+            const normalized = String(name).trim().toLowerCase().replace(/\s+/g, ' ');
             const supervisor = employees.find(emp =>
-                String(emp.name || '').trim().toLowerCase().replace(/\\s+/g, ' ') === normalized
+                String(emp.name || '').trim().toLowerCase().replace(/\s+/g, ' ') === normalized
             );
             if (!supervisor) return name;
             const adjustment = getEmployeeDayAdjustment(supervisor, dateKey);
