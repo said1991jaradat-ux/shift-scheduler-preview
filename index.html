@@ -1411,6 +1411,18 @@
             document.getElementById('login-gate').classList.add('hidden');
             document.getElementById('app-shell').classList.remove('hidden');
 
+            // Paint the date strip immediately, before any other dashboard
+            // initialization can interrupt the authenticated-shell setup.
+            try {
+                renderDayTabs();
+                const initialDayTabs = document.getElementById('day-tabs-container');
+                if (initialDayTabs && initialDayTabs.querySelectorAll('button').length !== 7) {
+                    console.error('[WFM] Initial day strip did not render seven buttons.');
+                }
+            } catch (dayTabsError) {
+                console.error('[WFM] Initial day strip render failed:', dayTabsError);
+            }
+
             const mgrView = isManager();
             const agentView = isAgentOnly();
 
@@ -2119,11 +2131,23 @@
         function renderDayTabs() {
             const container = document.getElementById('day-tabs-container');
             const picker = document.getElementById('schedule-date-picker');
+            if (!container) {
+                console.error('[WFM] Cannot render day tabs: #day-tabs-container was not found.');
+                return false;
+            }
             if (picker) picker.value = selectedScheduleDate;
+
             const dates = getSelectedWeekDates();
+            if (!Array.isArray(dates) || dates.length !== 7 || dates.some(d => !d.dateKey || !d.ar || !d.date)) {
+                console.error('[WFM] Invalid seven-day date sequence:', dates);
+                return false;
+            }
+
+            container.style.display = 'flex';
+            container.style.visibility = 'visible';
             container.innerHTML = dates.map(d => {
                 const isActive = d.dateKey === selectedScheduleDate;
-                return `<button onclick="selectScheduleDate('${d.dateKey}')"
+                return `<button type="button" onclick="selectScheduleDate('${d.dateKey}')"
                     class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
                         isActive ? 'tbl-header-bg text-white shadow-lg ring-2 ring-sky-400/50' : 'bg-slate-950 text-slate-300 hover:bg-slate-800 border border-slate-800'
                     }">
@@ -2131,6 +2155,13 @@
                     <span class="text-[10px] opacity-80 font-mono">${String(d.date.getDate()).padStart(2,'0')}/${String(d.date.getMonth()+1).padStart(2,'0')}</span>
                 </button>`;
             }).join('');
+
+            const renderedCount = container.querySelectorAll('button').length;
+            if (renderedCount !== 7) {
+                console.error('[WFM] Expected 7 day tabs, rendered:', renderedCount);
+                return false;
+            }
+            return true;
         }
 
         function selectDay(dayIdx) {
