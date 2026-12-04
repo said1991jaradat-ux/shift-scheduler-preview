@@ -2270,6 +2270,7 @@
                 const daySpec = exactWeeklySchedules[d.dayIndex];
                 dailySupervisors[d.dayIndex] = [...daySpec.supervisors];
                 hourlyRequiredTargets[d.dayIndex] = Array.from({ length: 24 }, (_, h) => h < 8 ? valA : (h < 16 ? valB : valC));
+                if (d.dayIndex === 5) hourlyRequiredTargets[d.dayIndex][0] = 2;
                 employees.forEach(emp => {
                     emp.hourly[d.dayIndex] = new Array(24).fill(null);
                     if (!emp.recalledOff) emp.recalledOff = {};
@@ -2336,7 +2337,10 @@
                 const start = code === 'A' ? 0 : (code === 'B' ? 8 : 16);
                 weekDays.forEach(day => {
                     if (!hourlyRequiredTargets[day.dayIndex]) hourlyRequiredTargets[day.dayIndex] = new Array(24).fill(0);
-                    for (let h = start; h < start + 8; h++) hourlyRequiredTargets[day.dayIndex][h] = h === 0 ? 5 : values[code];
+                    for (let h = start; h < start + 8; h++) {
+                        hourlyRequiredTargets[day.dayIndex][h] =
+                            day.dayIndex === 5 && h === 0 ? 2 : (h === 0 ? 5 : values[code]);
+                    }
                 });
             });
             addAuditEntry('تحديث الاحتياج بالساعة', `A:${values.A} / B:${values.B} / C:${values.C}`, 'تعديل الحدود المسموحة حسب الشفت');
