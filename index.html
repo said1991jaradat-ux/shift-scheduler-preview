@@ -2385,9 +2385,11 @@
             }).format(new Date()));
             const points = Array.from({ length: 9 }, (_, index) => {
                 const offset = index - 4;
-                const absoluteHour = currentHour + offset;
-                const dayOffset = Math.floor(absoluteHour / 24);
-                const hour = ((absoluteHour % 24) + 24) % 24;
+                // التشغيل اليومي يبدأ 08:00 وينتهي 08:00 في اليوم التالي.
+                // نُحوّل الساعة الحالية إلى محور اليوم التشغيلي قبل تحديد التاريخ والساعة.
+                const operationalHour = currentHour - 8 + offset;
+                const dayOffset = Math.floor(operationalHour / 24);
+                const hour = (((operationalHour % 24) + 24) % 24 + 8) % 24;
                 const dayIndex = ((activeDayIndex + dayOffset) % 7 + 7) % 7;
                 const staffCount = getHourStaffCount(dayIndex, hour, employees);
                 const dayTargets = hourlyRequiredTargets[dayIndex] || (dayOffset === 0 ? targets : []);
