@@ -461,8 +461,8 @@
             </div>
 
             <!-- Day Tabs + Shift Tools + Search/Filter -->
-            <section class="rounded-2xl bg-slate-900/95 border border-slate-800 p-3 flex flex-col gap-3 no-print">
-                <div class="w-full min-w-0 flex flex-wrap items-center gap-1.5 xl:flex-1">
+            <section class="rounded-xl bg-slate-900/95 border border-slate-800 p-2 flex flex-col gap-2 no-print">
+                <div class="w-full min-w-0 flex flex-wrap items-center gap-1.5">
                     <label for="schedule-date-picker" class="text-xs font-bold text-slate-300">تاريخ الجدول:</label>
                     <input id="schedule-date-picker" type="date" min="2026-12-01" max="2026-12-31" value="2026-12-03" onchange="selectScheduleDate(this.value)" class="bg-slate-950 border border-slate-700 rounded-xl px-2 py-1.5 text-xs text-white">
                     
@@ -471,41 +471,41 @@
                     </button>
                 </div>
 
-                <div id="day-tabs-container" style="display:flex;flex-wrap:nowrap;align-items:center;gap:0.375rem;width:100%;min-width:0;overflow-x:auto;visibility:visible" class="w-full min-w-0 flex flex-nowrap items-center gap-1.5 overflow-x-auto pb-1"></div>
+                <div id="day-tabs-container" style="display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:stretch;gap:0.25rem;width:100%;min-width:0;visibility:visible" class="w-full min-w-0 pb-0"></div>
 
-                <div id="targets-and-filter-bar" class="flex flex-wrap items-center gap-2 text-xs">
+                <div id="targets-and-filter-bar" class="flex flex-wrap items-center gap-1.5 text-[11px]">
                     <input type="text" id="search-emp-input" oninput="renderActiveView()" placeholder="بحث بالاسم أو المهارة..."
-                        class="full-view-only bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs text-white w-44 focus:outline-none focus:border-sky-500">
+                        class="full-view-only bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] text-white w-36 focus:outline-none focus:border-sky-500">
 
-                    <div class="manager-only flex items-center gap-1 bg-slate-950 border border-emerald-500/30 px-2 py-1 rounded-xl">
+                    <div class="manager-only flex items-center gap-1 bg-slate-950 border border-emerald-500/30 px-1.5 py-0.5 rounded-lg">
                         <span class="w-2 h-2 rounded-sm bg-emerald-400"></span>
                         <span class="text-slate-300 font-bold">A:</span>
                         <input type="number" id="min-hour-A" value="11" min="0" max="40" onchange="applyDefaultHourlyTargets()"
-                            class="w-10 bg-slate-900 border border-slate-700 rounded text-center font-bold text-emerald-300 py-0.5 focus:outline-none">
+                            class="w-8 bg-slate-900 border border-slate-700 rounded text-center font-bold text-emerald-300 py-0.5 focus:outline-none">
                     </div>
 
-                    <div class="manager-only flex items-center gap-1 bg-slate-950 border border-sky-500/30 px-2 py-1 rounded-xl">
+                    <div class="manager-only flex items-center gap-1 bg-slate-950 border border-sky-500/30 px-1.5 py-0.5 rounded-lg">
                         <span class="w-2 h-2 rounded-sm bg-sky-400"></span>
                         <span class="text-slate-300 font-bold">B:</span>
                         <input type="number" id="min-hour-B" value="11" min="0" max="40" onchange="applyDefaultHourlyTargets()"
-                            class="w-10 bg-slate-900 border border-slate-700 rounded text-center font-bold text-sky-300 py-0.5 focus:outline-none">
+                            class="w-8 bg-slate-900 border border-slate-700 rounded text-center font-bold text-sky-300 py-0.5 focus:outline-none">
                     </div>
 
-                    <div class="manager-only flex items-center gap-1 bg-slate-950 border border-purple-500/30 px-2 py-1 rounded-xl">
+                    <div class="manager-only flex items-center gap-1 bg-slate-950 border border-purple-500/30 px-1.5 py-0.5 rounded-lg">
                         <span class="w-2 h-2 rounded-sm bg-purple-400"></span>
                         <span class="text-slate-300 font-bold">C:</span>
                         <input type="number" id="min-hour-C" value="2" min="0" max="40" onchange="applyDefaultHourlyTargets()"
-                            class="w-10 bg-slate-900 border border-slate-700 rounded text-center font-bold text-purple-300 py-0.5 focus:outline-none">
+                            class="w-8 bg-slate-900 border border-slate-700 rounded text-center font-bold text-purple-300 py-0.5 focus:outline-none">
                     </div>
 
-                    <select id="filter-shift" onchange="renderActiveView()" class="full-view-only bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-200 focus:outline-none">
+                    <select id="filter-shift" onchange="renderActiveView()" class="full-view-only bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold text-slate-200 focus:outline-none">
                         <option value="ALL" id="filter-all-option">جميع الموظفين</option>
                         <option value="A">Shift A (صباحي)</option>
                         <option value="B">Shift B (مسائي)</option>
                         <option value="C">Shift C (ليلي)</option>
                     </select>
 
-                    <select id="filter-skill" onchange="renderActiveView()" class="full-view-only bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-1.5 text-xs font-bold text-cyan-200 focus:outline-none">
+                    <select id="filter-skill" onchange="renderActiveView()" class="full-view-only bg-slate-950 border border-slate-700 rounded-lg px-2 py-1 text-[11px] font-bold text-cyan-200 focus:outline-none">
                         <option value="ALL">كل المهارات</option>
                         <option value="Technical Support">Technical Support</option>
                         <option value="Customer Service">Customer Service</option>
@@ -2188,13 +2188,15 @@
                 return false;
             }
 
-            container.style.display = 'flex';
+            container.style.display = 'grid';
+            container.style.gridTemplateColumns = 'repeat(7, minmax(0, 1fr))';
+            container.style.gap = '0.25rem';
             container.style.visibility = 'visible';
             container.innerHTML = dates.map(d => {
                 const isActive = d.dateKey === selectedScheduleDate;
                 return `<button type="button" onclick="selectScheduleDate('${d.dateKey}')"
-                    class="shrink-0 px-3 py-1.5 rounded-xl text-xs font-extrabold transition cursor-pointer flex items-center gap-1.5 ${
-                        isActive ? 'tbl-header-bg text-white shadow-lg ring-2 ring-sky-400/50' : 'bg-slate-950 text-slate-300 hover:bg-slate-800 border border-slate-800'
+                    class="w-full min-w-0 px-1 py-1 rounded-lg text-[11px] font-extrabold transition cursor-pointer flex flex-col items-center justify-center gap-0 ${
+                        isActive ? 'tbl-header-bg text-white shadow ring-1 ring-sky-400/50' : 'bg-slate-950 text-slate-300 hover:bg-slate-800 border border-slate-800'
                     }">
                     <span>${d.ar}</span>
                     <span class="text-[10px] opacity-80 font-mono">${String(d.date.getDate()).padStart(2,'0')}/${String(d.date.getMonth()+1).padStart(2,'0')}</span>
