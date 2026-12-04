@@ -3560,6 +3560,11 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             document.getElementById('emp-start-hour').value = defaultShift === 'A' ? '0' : (defaultShift === 'B' ? '8' : '16');
             document.getElementById('emp-duration-hours').value = '8';
             document.getElementById('emp-audit-reason-input').value = 'إضافة موظف جديد للجدول';
+            document.getElementById('emp-day-adjustment-section').classList.add('hidden');
+            document.getElementById('emp-day-adjustment-date').value = getActiveScheduleDateKey();
+            document.getElementById('emp-day-adjustment-type').value = 'none';
+            document.getElementById('emp-day-adjustment-note').value = '';
+            toggleEmployeeDayAdjustmentFields();
             document.getElementById('delete-emp-btn').classList.add('hidden');
             document.querySelectorAll('.emp-off-day').forEach(cb => cb.checked = (cb.value === '5'));
             document.getElementById('emp-modal').classList.remove('hidden');
@@ -3583,6 +3588,14 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             document.getElementById('emp-start-hour').value = emp.startSlot;
             document.getElementById('emp-duration-hours').value = emp.duration;
             document.getElementById('emp-audit-reason-input').value = '';
+            const adjustmentDate = getActiveScheduleDateKey();
+            const dayAdjustment = getEmployeeDayAdjustment(emp, adjustmentDate);
+            document.getElementById('emp-day-adjustment-section').classList.remove('hidden');
+            document.getElementById('emp-day-adjustment-date').value = adjustmentDate;
+            document.getElementById('emp-day-adjustment-type').value = dayAdjustment?.type || 'none';
+            document.getElementById('emp-day-adjustment-note').value = dayAdjustment?.note || '';
+            if (dayAdjustment?.type === 'departure') document.getElementById('emp-day-departure-slot').value = String(dayAdjustment.departureSlot ?? 0);
+            toggleEmployeeDayAdjustmentFields();
             document.getElementById('delete-emp-btn').classList.remove('hidden');
 
             document.querySelectorAll('.emp-off-day').forEach(cb => {
@@ -3610,6 +3623,10 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             const duration = Math.max(1, Math.min(24, parseInt(document.getElementById('emp-duration-hours').value, 10) || 8));
             const offDays = Array.from(document.querySelectorAll('.emp-off-day:checked')).map(cb => parseInt(cb.value, 10));
             const auditReason = document.getElementById('emp-audit-reason-input').value.trim() || 'تحديث بيانات ومناوبة الموظف';
+            const adjustmentDate = document.getElementById('emp-day-adjustment-date').value;
+            const adjustmentType = document.getElementById('emp-day-adjustment-type').value || 'none';
+            const adjustmentNote = document.getElementById('emp-day-adjustment-note').value.trim();
+            const departureSlot = Number(document.getElementById('emp-day-departure-slot').value);
 
             const editId = document.getElementById('edit-emp-id').value;
             let emp;
@@ -3623,30 +3640,79 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 showToast('يمكنك إضافة موظفين إلى شفتك فقط.', 'warning'); return;
             }
 
+            let scheduleDefinitionChanged = !editId;
             if (editId) {
                 emp = employees.find(e => e.id === parseInt(editId, 10));
                 if (!emp) return;
+                const priorOffDays = (emp.offDays || []).map(Number).sort((a,b)=>a-b);
+                const nextOffDays = offDays.map(Number).sort((a,b)=>a-b);
+                scheduleDefinitionChanged =
+                    shift !== emp.shift ||
+                    startSlot !== Number(emp.startSlot) ||
+                    duration !== Number(emp.duration) ||
+                    status !== emp.status ||
+                    JSON.stringify(priorOffDays) !== JSON.stringify(nextOffDays);
+
+                if (!adjustmentDate) { showToast('يرجى تحديد تاريخ الإجراء الإداري.', 'warning'); return; }
+                if (adjustmentType !== 'none' && !adjustmentNote) {
+                    showToast('يرجى كتابة الملاحظات أو سبب الإجراء الإداري.', 'warning');
+                    return;
+                }
+                if (adjustmentType === 'departure') {
+                    const adjustmentDayIndex = new Date(adjustmentDate + 'T12:00:00').getDay();
+                    const baseHours = emp.hourly?.[adjustmentDayIndex] || [];
+                    const workedBefore = baseHours.some((value, index) => value && index < departureSlot);
+                    const scheduledAfter = baseHours.some((value, index) => value && index >= departureSlot);
+                    if (!workedBefore || !scheduledAfter) {
+                        showToast('وقت المغادرة يجب أن يقع داخل ساعات دوام الموظف في التاريخ المحدد.', 'warning');
+                        return;
+                    }
+                }
                 emp.name = name; emp.empCode = empCode; emp.role = role; emp.skill = skill;
                 emp.status = status; emp.leaveBalance = leaveBalance; emp.shift = shift;
                 emp.startSlot = startSlot; emp.duration = duration; emp.offDays = offDays;
+                if (!emp.dayAdjustments || typeof emp.dayAdjustments !== 'object') emp.dayAdjustments = {};
+                if (adjustmentType === 'none') {
+                    delete emp.dayAdjustments[adjustmentDate];
+                } else {
+                    emp.dayAdjustments[adjustmentDate] = {
+                        type: adjustmentType,
+                        departureSlot: adjustmentType === 'departure' ? departureSlot : null,
+                        note: adjustmentNote,
+                        updatedAt: new Date().toISOString(),
+                        updatedBy: currentSession?.employeeName || 'المشرف'
+                    };
+                }
             } else {
                 const newId = employees.length > 0 ? Math.max(...employees.map(e => e.id)) + 1 : 1;
-                emp = { id: newId, empCode, name, role, skill, status, leaveBalance, shift, startSlot, duration, offDays, highlighted: false, hourly: {}, recalledOff: {}, onBreak: false };
+                emp = { id: newId, empCode, name, role, skill, status, leaveBalance, shift, startSlot, duration, offDays, highlighted: false, hourly: {}, recalledOff: {}, dayAdjustments: {}, onBreak: false };
                 employees.push(emp);
             }
 
-            weekDays.forEach(d => {
-                const arr = new Array(24).fill(null);
-                if (!emp.offDays.includes(d.dayIndex) && status === 'نشط') {
-                    for (let h = emp.startSlot; h < Math.min(24, emp.startSlot + emp.duration); h++) arr[h] = emp.shift;
-                }
-                emp.hourly[d.dayIndex] = arr;
-                if (!emp.recalledOff) emp.recalledOff = {};
-                emp.recalledOff[d.dayIndex] = false;
-            });
+            // Rebuild the recurring weekly roster only when its own settings changed.
+            // Adding a one-day leave/departure must never rewrite the other weekdays.
+            if (scheduleDefinitionChanged) {
+                weekDays.forEach(d => {
+                    const arr = new Array(24).fill(null);
+                    if (!emp.offDays.includes(d.dayIndex) && status === 'نشط') {
+                        for (let h = emp.startSlot; h < Math.min(24, emp.startSlot + emp.duration); h++) arr[h] = emp.shift;
+                    }
+                    emp.hourly[d.dayIndex] = arr;
+                    if (!emp.recalledOff) emp.recalledOff = {};
+                    emp.recalledOff[d.dayIndex] = false;
+                });
+            }
 
-            addAuditEntry(editId ? 'تعديل موظف' : 'إضافة موظف', name, auditReason);
-            addNotification('تحديث مناوبة موظف', `تم تحديث جدول وبيانات (${name}) — ${auditReason}`, 'Agent', employees.find(e => e.name === name)?.id || null);
+            const adjustmentLabel = adjustmentType === 'leave' ? 'إجازة إدارية' : (adjustmentType === 'departure' ? 'مغادرة مبكرة عند ' + (hourSlots[departureSlot] || '') : 'إلغاء/عدم وجود إجراء يومي');
+            const adjustmentAudit = editId ? (adjustmentLabel + ' بتاريخ ' + adjustmentDate + (adjustmentNote ? ' — ' + adjustmentNote : '')) : '';
+            addAuditEntry(editId ? 'تعديل موظف' : 'إضافة موظف', name, auditReason + (adjustmentAudit ? ' | ' + adjustmentAudit : ''));
+            addNotification('تحديث بيانات ومناوبة موظف', 'تم تحديث بيانات (' + name + ') — ' + auditReason, 'Agent', emp.id);
+            if (editId && adjustmentType !== 'none') {
+                const dayLabel = adjustmentType === 'leave'
+                    ? 'تم تسجيل إجازة إدارية لك بتاريخ ' + adjustmentDate + '.'
+                    : 'تم تسجيل مغادرة مبكرة لك بتاريخ ' + adjustmentDate + ' عند ' + (hourSlots[departureSlot] || '') + '.';
+                addNotification('إجراء إداري على جدولك', dayLabel + ' الملاحظة: ' + adjustmentNote, 'Agent', emp.id);
+            }
             closeEmployeeModal();
             renderActiveView();
             saveStateToCloud();
