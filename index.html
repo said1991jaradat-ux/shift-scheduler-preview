@@ -2380,22 +2380,34 @@
             if (!container) return;
 
             // Show four hours before and four hours after the current Palestine time.
-            const currentHour = Number(new Intl.DateTimeFormat('en-GB', {
-                timeZone: 'Asia/Hebron', hour: '2-digit', hourCycle: 'h23'
-            }).format(new Date()));
+            const nowParts = new Intl.DateTimeFormat('en-GB', {
+                timeZone: 'Asia/Hebron', year: 'numeric', month: '2-digit',
+                day: '2-digit', hour: '2-digit', hourCycle: 'h23'
+            }).formatToParts(new Date()).reduce((parts, part) => {
+                if (part.type !== 'literal') parts[part.type] = Number(part.value);
+                return parts;
+            }, {});
+            const currentHour = nowParts.hour;
+            const currentCalendarDate = new Date(Date.UTC(nowParts.year, nowParts.month - 1, nowParts.day));
             const points = Array.from({ length: 9 }, (_, index) => {
                 const offset = index - 4;
-                // التشغيل اليومي يبدأ 08:00 وينتهي 08:00 في اليوم التالي.
-                // نُحوّل الساعة الحالية إلى محور اليوم التشغيلي قبل تحديد التاريخ والساعة.
-                const operationalHour = currentHour - 8 + offset;
-                const dayOffset = Math.floor(operationalHour / 24);
-                const hour = (((operationalHour % 24) + 24) % 24 + 8) % 24;
-                const dayIndex = ((activeDayIndex + dayOffset) % 7 + 7) % 7;
-                const staffCount = getHourStaffCount(dayIndex, hour, employees);
-                const dayTargets = hourlyRequiredTargets[dayIndex] || (dayOffset === 0 ? targets : []);
+                // كل نقطة تُربط بتاريخها الفعلي في فلسطين، ثم بتاريخ يومها التشغيلي (08:00–08:00).
+                const absoluteHour = currentHour + offset;
+                const calendarDayOffset = Math.floor(absoluteHour / 24);
+                const hour = ((absoluteHour % 24) + 24) % 24;
+                const pointCalendarDate = new Date(currentCalendarDate);
+                pointCalendarDate.setUTCDate(pointCalendarDate.getUTCDate() + calendarDayOffset);
+                const operationalDate = new Date(pointCalendarDate);
+                if (hour < 8) operationalDate.setUTCDate(operationalDate.getUTCDate() - 1);
+                const dateKey = operationalDate.getUTCFullYear() + '-' +
+                    String(operationalDate.getUTCMonth() + 1).padStart(2, '0') + '-' +
+                    String(operationalDate.getUTCDate()).padStart(2, '0');
+                const dayIndex = operationalDate.getUTCDay();
+                const staffCount = getHourStaffCount(dayIndex, hour, employees, dateKey);
+                const dayTargets = hourlyRequiredTargets[dayIndex] || [];
                 const required = Number(dayTargets?.[hour]) || 0;
-                const dayLabel = dayOffset === 0 ? 'اليوم المحدد' : dayOffset < 0 ? 'اليوم السابق' : 'اليوم التالي';
-                return { hour, dayIndex, dayLabel, staffCount, required };
+                const dayLabel = dateKey;
+                return { hour, dayIndex, dateKey, dayLabel, staffCount, required };
             });
 
             const maxVal = Math.max(15, ...points.map(point => point.staffCount), ...points.map(point => point.required));
