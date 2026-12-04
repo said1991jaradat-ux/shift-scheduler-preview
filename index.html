@@ -2949,6 +2949,11 @@
         function renderWfmHubContent() {
             const box = document.getElementById('wfm-hub-content');
             if (!box) return;
+            // الحماية المركزية: عدة مسارات مزامنة تستدعي هذه الدالة كل 1.2-4 ثوانٍ.
+            // لا تستبدل DOM أثناء تحرير أي حقل وقت حتى لا يفقد المستخدم الإدخال.
+            const focusedBreakTime = document.activeElement;
+            if (focusedBreakTime && /^break-time-/.test(focusedBreakTime.id || '') &&
+                box.contains(focusedBreakTime)) return;
 
             if (activeHubTab === 'directory') {
                 box.innerHTML = `<div class="overflow-x-auto rounded-2xl border border-slate-800">
@@ -4276,9 +4281,14 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 emp.breakUsedAt = item?.latestEndedAt || null;
             });
             if (currentSession?.role === "Agent") renderEmployeeBreakPanel();
-            if (currentSession) renderActiveView();
             const hubModal = document.getElementById("wfm-hub-modal");
-            if (hubModal && !hubModal.classList.contains("hidden") && isManager()) renderWfmHubContent();
+            const editingBreakTime = document.activeElement &&
+                /^break-time-/.test(document.activeElement.id || '') &&
+                document.getElementById("wfm-hub-content")?.contains(document.activeElement);
+            // تحديث حالة الاستراحات لا ينبغي أن يعيد رسم الصفحة/لوحة المدير
+            // أثناء إدخال وقت جديد في الجدول.
+            if (currentSession && !editingBreakTime) renderActiveView();
+            if (hubModal && !hubModal.classList.contains("hidden") && isManager() && !editingBreakTime) renderWfmHubContent();
             } finally {
                 breakRefreshInProgress = false;
             }
