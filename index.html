@@ -4104,6 +4104,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }
             if (realtimePollTimer) { clearInterval(realtimePollTimer); realtimePollTimer = null; }
             if (breakRealtimePollTimer) { clearInterval(breakRealtimePollTimer); breakRealtimePollTimer = null; }
+            if (breakSchedulePollTimer) { clearInterval(breakSchedulePollTimer); breakSchedulePollTimer = null; }
             setRealtimeStatus("waiting", "جاري الاتصال بالمزامنة...");
             const channel = supabase.channel("shift-scheduler-live-" + profile.id + "-" + Date.now())
                 .on("postgres_changes", { event: "*", schema: "public", table: "employees" }, () => queueRealtimeRefresh())
@@ -4156,6 +4157,14 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                     refreshBreakSessionsOnly().catch(error => console.warn("Fast break sync failed:", error));
                 }
             }, 1200);
+
+            // Independent fallback for break schedules and swap requests:
+            // poll Supabase even when Realtime events are delayed or missed.
+            breakSchedulePollTimer = setInterval(() => {
+                if (document.visibilityState !== "hidden" && activeProfile && activeUserId) {
+                    refreshBreakScheduleView();
+                }
+            }, 2000);
         }
 
         document.addEventListener("visibilitychange", () => {
@@ -4235,16 +4244,33 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             }
         }
         let breakScheduleRefreshTimer=null;
+        let breakSchedulePollTimer=null;
+        let breakSchedulePollInProgress=false;
         async function refreshBreakScheduleView(){
-            if(!activeProfile||!activeUserId)return;
+            if(!activeProfile||!activeUserId||breakSchedulePollInProgress)return;
+            breakSchedulePollInProgress=true;
             const dateKey=document.getElementById("break-schedule-date")?.value||selectedScheduleDate||getPalestineOperationalDateKey();
             try{
+                const before=JSON.stringify({
+                    items:breakScheduleItems.filter(x=>x.schedule_date===dateKey),
+                    events:breakScheduleEvents.filter(x=>x.schedule_date===dateKey),
+                    requests:breakSwapRequests.filter(x=>x.schedule_date===dateKey)
+                });
                 await loadBreakScheduleData(dateKey);
-                if(currentSession?.role==="Agent")renderEmployeeBreakPanel();
-                const hubModal=document.getElementById("wfm-hub-modal");
-                if(hubModal&&!hubModal.classList.contains("hidden")&&isManager())renderWfmHubContent();
+                const after=JSON.stringify({
+                    items:breakScheduleItems.filter(x=>x.schedule_date===dateKey),
+                    events:breakScheduleEvents.filter(x=>x.schedule_date===dateKey),
+                    requests:breakSwapRequests.filter(x=>x.schedule_date===dateKey)
+                });
+                if(before!==after){
+                    if(currentSession?.role==="Agent")renderEmployeeBreakPanel();
+                    const hubModal=document.getElementById("wfm-hub-modal");
+                    if(hubModal&&!hubModal.classList.contains("hidden")&&isManager())renderWfmHubContent();
+                }
             }catch(error){
                 console.warn("Break schedule refresh failed:",error);
+            }finally{
+                breakSchedulePollInProgress=false;
             }
         }
         function queueBreakScheduleRefresh(){
@@ -4755,6 +4781,9 @@ function showLoginError(message) {
             realtimePollInProgress = false;
             if (realtimePollTimer) { clearInterval(realtimePollTimer); realtimePollTimer = null; }
             if (breakRealtimePollTimer) { clearInterval(breakRealtimePollTimer); breakRealtimePollTimer = null; }
+            if (breakSchedulePollTimer) { clearInterval(breakSchedulePollTimer); breakSchedulePollTimer = null; }
+            if (breakScheduleRefreshTimer) { clearTimeout(breakScheduleRefreshTimer); breakScheduleRefreshTimer = null; }
+            breakSchedulePollInProgress = false;
             if (realtimeRetryTimer) { clearTimeout(realtimeRetryTimer); realtimeRetryTimer = null; }
             if (realtimeChannel) { await supabase.removeChannel(realtimeChannel); realtimeChannel = null; }
             if (realtimeRefreshTimer) { clearTimeout(realtimeRefreshTimer); realtimeRefreshTimer = null; }
