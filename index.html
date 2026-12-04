@@ -2045,12 +2045,8 @@
                 });
             });
 
-            // Expand recurring weekly Off entries into the actual dates covered by the report.
-            const reportEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-            const reportStart = leaveReportPeriod === 'DAILY'
-                ? new Date(String(selectedScheduleDate || refDateStr) + 'T12:00:00')
-                : new Date(now.getFullYear(), now.getMonth(), now.getDate() - (leaveReportPeriod === 'WEEKLY' ? 7 : 30));
-            const reportDates = [];
+            // Scheduled weekly Off days are not leave requests and must not appear in this report.
+
             if (leaveReportPeriod === 'DAILY') reportDates.push(String(selectedScheduleDate || refDateStr));
             else {
                 for (const date = new Date(reportStart); date <= reportEnd; date.setDate(date.getDate() + 1)) {
