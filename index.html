@@ -895,6 +895,13 @@
                         </select>
                     </div>
                     <div>
+                        <label class="block font-bold text-slate-300 mb-1">طبيعة الدوام:</label>
+                        <select id="emp-employment-type-input" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-sky-500">
+                            <option value="full-time">Full-Time (دوام كامل)</option>
+                            <option value="part-time">Part-Time (دوام جزئي)</option>
+                        </select>
+                    </div>
+                    <div>
                         <label class="block font-bold text-slate-300 mb-1">حالة الموظف:</label>
                         <select id="emp-status-input" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-emerald-300 focus:outline-none">
                             <option value="نشط">نشط</option>
@@ -2440,10 +2447,13 @@
                 const base = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex, true);
                 const required = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex);
                 const adjustment = getEmployeeDayAdjustment(emp, dateKey);
-                baseMinutes += base;
+                const isPartTime = emp?.employmentType === 'part-time';
+                // Part-Time leave remains recorded, but its scheduled hours are not credited in monthly totals.
+                if (!(isPartTime && adjustment?.type === 'leave')) baseMinutes += base;
                 requiredMinutes += required;
-                if (adjustment?.type === 'leave') leaveMinutes += base;
-                else if (adjustment?.type === 'departure') departureMinutes += Math.max(0, base - required);
+                if (adjustment?.type === 'leave') {
+                    if (!isPartTime) leaveMinutes += base;
+                } else if (adjustment?.type === 'departure') departureMinutes += Math.max(0, base - required);
             }
             return { baseMinutes, requiredMinutes, departureMinutes, leaveMinutes };
         }
@@ -3883,6 +3893,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             document.getElementById('emp-name-input').value = '';
             document.getElementById('emp-code-input').value = `EMP-${employees.length + 1}`;
             document.getElementById('emp-role-input').value = 'Agent';
+            document.getElementById('emp-employment-type-input').value = 'full-time';
             document.getElementById('emp-skill-input').value = 'Technical Support';
             document.getElementById('emp-status-input').value = 'نشط';
             document.getElementById('emp-leave-bal-input').value = '14 / 10';
@@ -3912,6 +3923,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
             document.getElementById('emp-name-input').value = emp.name;
             document.getElementById('emp-code-input').value = emp.empCode || '';
             document.getElementById('emp-role-input').value = emp.role;
+            document.getElementById('emp-employment-type-input').value = emp.employmentType === 'part-time' ? 'part-time' : 'full-time';
             document.getElementById('emp-skill-input').value = emp.skill || 'Technical Support';
             document.getElementById('emp-status-input').value = emp.status || 'نشط';
             document.getElementById('emp-leave-bal-input').value = emp.leaveBalance || '14 / 10';
@@ -3943,6 +3955,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
 
             const empCode = document.getElementById('emp-code-input').value.trim();
             const role = document.getElementById('emp-role-input').value;
+            const employmentType = document.getElementById('emp-employment-type-input').value === 'part-time' ? 'part-time' : 'full-time';
             const skill = document.getElementById('emp-skill-input').value;
             const status = document.getElementById('emp-status-input').value;
             const leaveBalance = document.getElementById('emp-leave-bal-input').value.trim() || '14 / 10';
@@ -4003,7 +4016,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                         return;
                     }
                 }
-                emp.name = name; emp.empCode = empCode; emp.role = role; emp.skill = skill;
+                emp.name = name; emp.empCode = empCode; emp.role = role; emp.employmentType = employmentType; emp.skill = skill;
                 emp.status = status; emp.leaveBalance = leaveBalance; emp.shift = shift;
                 emp.startSlot = startSlot; emp.duration = duration; emp.offDays = offDays;
                 previousDayAdjustment = getEmployeeDayAdjustment(emp, adjustmentDate);
@@ -4026,7 +4039,7 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 }
             } else {
                 const newId = employees.length > 0 ? Math.max(...employees.map(e => e.id)) + 1 : 1;
-                emp = { id: newId, empCode, name, role, skill, status, leaveBalance, shift, startSlot, duration, offDays, highlighted: false, hourly: {}, recalledOff: {}, dayAdjustments: {}, onBreak: false };
+                emp = { id: newId, empCode, name, role, employmentType, skill, status, leaveBalance, shift, startSlot, duration, offDays, highlighted: false, hourly: {}, recalledOff: {}, dayAdjustments: {}, onBreak: false };
                 employees.push(emp);
             }
 
