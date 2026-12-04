@@ -6151,7 +6151,7 @@ function showLoginError(message) {
                 if (statusText) {
                     statusText.textContent = isApprovedOffWork
                         ? 'معتمد للعمل في يوم العطلة'
-                        : (Boolean(todayHours[now.hourIndex]) ? 'مداوم الآن حسب الجدول' : 'لديه دوام اليوم حسب الجدول');
+                        : (Boolean(todayHours[now.hourIndex]) ? 'مداوم الآن حسب الجدول' : 'مجدول اليوم – ليس على رأس العمل الآن');
                 }
             });
         }
