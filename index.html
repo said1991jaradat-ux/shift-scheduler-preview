@@ -2751,7 +2751,7 @@
                                 <th class="p-2.5">الحالة</th>
                                 <th class="p-2.5">رصيد الإجازات</th>
                                 <th class="p-2.5">الاستراحة</th>
-                                <th class="p-2.5">الوقت المنقضي / المتبقي</th>
+                                <th class="p-2.5">مدة الاستراحة الفعلية</th>
                                 <th class="p-2.5">إجراء</th>
                             </tr>
                         </thead>
@@ -4670,16 +4670,12 @@ ${canManageEmployee(emp) ? `<button onclick="toggleEmployeeBreak(${emp.id})" cla
                 const started = new Date(node.dataset.breakStart || "").getTime();
                 if (!Number.isFinite(started) || !started) { node.textContent = "—"; return; }
                 const elapsed = Math.max(0, Math.floor((Date.now() - started) / 1000));
-                const remaining = Math.max(0, 1800 - elapsed);
+                const hours = Math.floor(elapsed / 3600);
+                const minutes = Math.floor((elapsed % 3600) / 60);
+                const seconds = elapsed % 60;
                 const fmt = n => String(n).padStart(2, "0");
-                if (elapsed >= 1800) {
-                    const over = elapsed - 1800;
-                    node.textContent = "تجاوز +" + fmt(Math.floor(over / 60)) + ":" + fmt(over % 60);
-                    node.className = "text-rose-300 font-bold";
-                } else {
-                    node.textContent = "منقضي " + fmt(Math.floor(elapsed / 60)) + ":" + fmt(elapsed % 60) +
-                        " | متبقي " + fmt(Math.floor(remaining / 60)) + ":" + fmt(remaining % 60);
-                }
+                node.textContent = fmt(hours) + ":" + fmt(minutes) + ":" + fmt(seconds);
+                node.className = "text-amber-300 font-bold";
             });
         }
 
