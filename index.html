@@ -424,6 +424,11 @@
                             <span class="text-slate-400">إجمالي الأسبوع: </span>
                             <span id="agent-week-hours" class="font-black text-sky-300">0 س</span>
                         </div>
+                        <div class="bg-slate-950 border border-emerald-500/30 rounded-xl px-3 py-2">
+                            <span class="text-emerald-200">إجمالي الدوام من بداية الشهر حتى اليوم: </span>
+                            <span id="agent-month-hours" class="font-black text-emerald-300">0 س</span>
+                            <div class="mt-1 text-[10px] text-slate-400">المجدول: <b id="agent-month-base-hours" class="text-sky-300">0 س</b> • المغادرات: <b id="agent-month-departure-hours" class="text-amber-300">0 س</b> • الإجازات: <b id="agent-month-leave-hours" class="text-rose-300">0 س</b></div>
+                        </div>
                         <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2">
                             <span class="text-slate-400">حالة اليوم: </span>
                             <span id="agent-day-status" class="font-black text-amber-300">---</span>
@@ -2426,6 +2431,29 @@
             if (breakEl) breakEl.textContent = employees.filter(e => e.onBreak).length;
         }
 
+        function getEmployeeMonthToDateTotals(emp) {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Hebron', year: 'numeric', month: '2-digit', day: '2-digit'
+            }).formatToParts(new Date());
+            const part = type => parts.find(item => item.type === type)?.value || '';
+            const year = Number(part('year'));
+            const month = Number(part('month'));
+            const today = Number(part('day'));
+            let baseMinutes = 0, requiredMinutes = 0, departureMinutes = 0, leaveMinutes = 0;
+            for (let day = 1; day <= today; day++) {
+                const dateKey = year + '-' + String(month).padStart(2, '0') + '-' + String(day).padStart(2, '0');
+                const dayIndex = new Date(dateKey + 'T12:00:00Z').getUTCDay();
+                const base = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex, true);
+                const required = getEmployeeScheduledMinutesForDate(emp, dateKey, dayIndex);
+                const adjustment = getEmployeeDayAdjustment(emp, dateKey);
+                baseMinutes += base;
+                requiredMinutes += required;
+                if (adjustment?.type === 'leave') leaveMinutes += base;
+                else if (adjustment?.type === 'departure') departureMinutes += Math.max(0, base - required);
+            }
+            return { baseMinutes, requiredMinutes, departureMinutes, leaveMinutes };
+        }
+
         function updateAgentPersonalCard() {
             if (!isAgentOnly() || !currentSession) return;
             const emp = findCurrentAgentEmployee();
@@ -2436,17 +2464,25 @@
             const departureHrsEl = document.getElementById('agent-departure-hours');
             const leaveHrsEl = document.getElementById('agent-leave-hours');
             const weekHrsEl = document.getElementById('agent-week-hours');
+            const monthHrsEl = document.getElementById('agent-month-hours');
+            const monthBaseEl = document.getElementById('agent-month-base-hours');
+            const monthDepartureEl = document.getElementById('agent-month-departure-hours');
+            const monthLeaveEl = document.getElementById('agent-month-leave-hours');
             const statusEl = document.getElementById('agent-day-status');
             const dayObj = weekDays.find(d => d.dayIndex === activeDayIndex);
+            const setMonthZero = () => {
+                [monthHrsEl, monthBaseEl, monthDepartureEl, monthLeaveEl].forEach(el => { if (el) el.textContent = '0 س'; });
+            };
 
             if (!emp) {
-                titleEl.textContent = `${currentSession.employeeName} — يوم ${dayObj ? dayObj.ar : ''}`;
+                titleEl.textContent = currentSession.employeeName + ' — يوم ' + (dayObj ? dayObj.ar : '');
                 metaEl.textContent = '';
                 dayHrsEl.textContent = '0 س';
                 if (baseDayHrsEl) baseDayHrsEl.textContent = '0 س';
                 if (departureHrsEl) departureHrsEl.textContent = '0 س';
                 if (leaveHrsEl) leaveHrsEl.textContent = '0 س';
                 weekHrsEl.textContent = '0 س';
+                setMonthZero();
                 statusEl.textContent = 'غير مدرج في جدول المناوبات';
                 renderAgentMyLeaves();
                 return;
@@ -2458,20 +2494,25 @@
             const departureMinutes = Math.max(0, baseDayMinutes - adjustedDayMinutes);
             const dayHrs = adjustedDayMinutes / 60;
             const weekHrs = getSelectedWeekDates().reduce((acc,d)=>acc+getEmployeeScheduledMinutesForDate(emp,d.dateKey,d.dayIndex)/60,0);
+            const monthTotals = getEmployeeMonthToDateTotals(emp);
             const dayAdjustment = getEmployeeDayAdjustment(emp, activeDateKey);
-            titleEl.textContent = `${emp.name} (Shift ${emp.shift}) — يوم ${dayObj ? dayObj.ar : ''}`;
-            metaEl.textContent = `الرقم الوظيفي: ${emp.empCode || '---'} • المهارة: ${emp.skill || '---'} • رصيد الإجازات (سنوي/مرضي): ${emp.leaveBalance || '14 / 10'}` +
+            titleEl.textContent = emp.name + ' (Shift ' + emp.shift + ') — يوم ' + (dayObj ? dayObj.ar : '');
+            metaEl.textContent = 'الرقم الوظيفي: ' + (emp.empCode || '---') + ' • المهارة: ' + (emp.skill || '---') + ' • رصيد الإجازات (سنوي/مرضي): ' + (emp.leaveBalance || '14 / 10') +
                 (dayAdjustment?.note ? ' • ملاحظة إدارية: ' + dayAdjustment.note : '');
-            dayHrsEl.textContent = `${dayHrs} س`;
-            if (baseDayHrsEl) baseDayHrsEl.textContent = `${baseDayMinutes/60} س`;
-            if (departureHrsEl) departureHrsEl.textContent = `${departureMinutes/60} س`;
-            if (leaveHrsEl) leaveHrsEl.textContent = `${dayAdjustment?.type === 'leave' ? baseDayMinutes/60 : 0} س`;
-            weekHrsEl.textContent = `${weekHrs} س`;
+            dayHrsEl.textContent = dayHrs + ' س';
+            if (baseDayHrsEl) baseDayHrsEl.textContent = (baseDayMinutes/60) + ' س';
+            if (departureHrsEl) departureHrsEl.textContent = (departureMinutes/60) + ' س';
+            if (leaveHrsEl) leaveHrsEl.textContent = ((dayAdjustment?.type === 'leave' ? baseDayMinutes/60 : 0)) + ' س';
+            weekHrsEl.textContent = weekHrs + ' س';
+            if (monthHrsEl) monthHrsEl.textContent = (monthTotals.requiredMinutes/60) + ' س';
+            if (monthBaseEl) monthBaseEl.textContent = (monthTotals.baseMinutes/60) + ' س';
+            if (monthDepartureEl) monthDepartureEl.textContent = (monthTotals.departureMinutes/60) + ' س';
+            if (monthLeaveEl) monthLeaveEl.textContent = (monthTotals.leaveMinutes/60) + ' س';
             statusEl.textContent = dayAdjustment?.type === 'leave'
                 ? 'إجازة لهذا التاريخ'
                 : dayAdjustment?.type === 'departure'
                     ? 'مغادرة مبكرة — ' + (Number(dayAdjustment.departureMinutes || 0) / 60) + ' ساعة'
-                    : (dayHrs > 0 ? `دوام مطلوب (${dayHrs} ساعة)` : 'إجازة (Off)');
+                    : (dayHrs > 0 ? 'دوام مطلوب (' + dayHrs + ' ساعة)' : 'إجازة (Off)');
             renderAgentMyLeaves();
         }
 
